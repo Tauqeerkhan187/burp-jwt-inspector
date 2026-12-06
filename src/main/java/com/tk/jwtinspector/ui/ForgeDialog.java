@@ -72,6 +72,19 @@ public class ForgeDialog extends JDialog {
         setLocationRelativeTo(parent);
     }
 
+    /** Request to replay for this token: the latest page that accepted it, else its first sighting if that was a GET. */
+    private HttpRequest replayRequest() {
+        return store.replayRequestFor(token);
+
+    }
+
+    /** Request to open in Repeater: the replay request, else the first sighting even if it's
+     *  a POST. In Repeater you send it yourself, so nothing is replayed automatically. */
+    private HttpRequest repeaterRequest() {
+        HttpRequest replay = replayRequest();
+        return replay != null ? replay : token.originalRequest();
+    }
+
     private void buildUI() {
         JPanel root = new JPanel(new BorderLayout(0, 12));
         root.setBorder(BorderFactory.createEmptyBorder(16, 16, 16, 16));
@@ -456,8 +469,8 @@ public class ForgeDialog extends JDialog {
                 outputArea.setText(result.forgedToken());
                 outputArea.setCaretPosition(0);
                 copyButton.setEnabled(true);
-                sendToRepeaterButton.setEnabled(token.originalRequest() != null);
-                verifyButton.setEnabled(token.originalRequest() != null);
+                sendToRepeaterButton.setEnabled(repeaterRequest() != null);
+                verifyButton.setEnabled(replayRequest() != null);
                 statusLabel.setText("Forged successfully.");
                 statusLabel.setForeground(new Color(0x1A, 0x86, 0x1A));
 
@@ -488,7 +501,7 @@ public class ForgeDialog extends JDialog {
         }
 
         private void onSendToRepeater() {
-            HttpRequest original = token.originalRequest();
+            HttpRequest original = repeaterRequest();
             if (original == null) {
                 statusLabel.setText("No original request captured for this token.");
                 statusLabel.setForeground(new Color(0xC0, 0x10, 0x10));
@@ -515,51 +528,51 @@ public class ForgeDialog extends JDialog {
         }
 
         private void onVerify() {
-
-            HttpRequest original = token.originalRequest();
+            HttpRequest original = replayRequest();
             if (original == null) {
-                statusLabel.setText("No original request captured for this token.");
-                statusLabel.setForeground(new Color(0xC0, 0x10, 0x10));
+                setStatus("No GET request carrying this token was captured. "
+                        + "Browse to a page that needs login, then retry.", new Color(0xC0, 0x10, 0x10));
                 return;
             }
             String forged = outputArea.getText();
             if (forged.isEmpty()) {
-                statusLabel.setText("Generate a token first.");
+                setStatus("Generate a token first.", new Color(0xC0, 0x10, 0x10));
                 return;
             }
 
             HttpRequest attackRequest = replaceTokenInRequest(original, forged);
+            HttpRequest controlRequest = replaceTokenInRequest(original,
+                    TokenForger.withBrokenSignature(token.rawToken()));
 
+            String problem = TokenSubstitution.whyNotVerifiable(token.rawToken(), original, attackRequest);
+            if (problem != null) {
+                setStatus(problem, new Color(0xC0, 0x10, 0x10));
+                return;
+            }
 
             verifyButton.setEnabled(false);
-            statusLabel.setForeground(new Color(0x40, 0x60, 0x80));
-            statusLabel.setText("Replaying forged and original tokens against the server...");
-
+            setStatus("Sending the real, broken-signature and forged tokens to the server...",
+                    new Color(0x40, 0x60, 0x80));
 
             ForgeVerifier verifier = new ForgeVerifier(api);
             new SwingWorker<VerificationResult, Void>() {
                 @Override
-                protected VerificationResult doInBackground(){
-                    return verifier.verify(original, attackRequest);
-
+                protected VerificationResult doInBackground() {
+                    return verifier.verify(original, controlRequest, attackRequest);
                 }
+
                 @Override
-                protected void done(){
+                protected void done() {
                     verifyButton.setEnabled(true);
                     try {
                         showVerification(get());
+                    } catch (Exception ex) {
+                        setStatus("Verify failed: " + ex.getMessage(), new Color(0xC0, 0x10, 0x10));
                     }
-                    catch(Exception ex) {
-                        statusLabel.setText("Verify failed: " + ex.getMessage());
-                        statusLabel.setForeground(new Color(0xC0, 0x10, 0x10));
-
-                    }
-                    
                 }
-                
             }.execute();
-            
         }
+
 
         private void showVerification(VerificationResult r) {
 

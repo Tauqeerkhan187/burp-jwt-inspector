@@ -14,6 +14,9 @@ import burp.api.montoya.proxy.http.ProxyResponseToBeSentAction;
 
 import java.time.Instant;
 import java.util.function.Consumer;
+import java.util.LinkedHashSet;
+import java.util.Set;
+import java.util.function.BiConsumer;
 
 /**
  * Hooks Burp's proxy. On every request and response, scans for JWTs
@@ -27,13 +30,16 @@ public class ProxyHttpHandler implements ProxyRequestHandler, ProxyResponseHandl
 
     private final JWTDetector detector;
     private final Consumer<DetectedToken> onTokenFound;
+    private final BiConsumer<String, HttpRequest> onBaseline;
     private final Logging logging;
 
     public ProxyHttpHandler(JWTDetector detector,
                             Consumer<DetectedToken> onTokenFound,
+                            BiConsumer<String, HttpRequest> onBaseline,
                             Logging logging) {
         this.detector = detector;
         this.onTokenFound = onTokenFound;
+        this.onBaseline = onBaseline;
         this.logging = logging;
     }
 
@@ -132,6 +138,34 @@ public class ProxyHttpHandler implements ProxyRequestHandler, ProxyResponseHandl
         for (String token : detector.findTokens(body)) {
             emit(token, DetectedToken.TokenSource.RESPONSE_BODY, "Body", method, url, initiatingRequest);
         }
+
+        // A page just accepted the real token(s) this request carried: remember it,
+        // so Verify and key recovery replay it instead of e.g. /login or /logout.
+        if (BaselinePolicy.isGoodBaseline(method, response.statusCode(),
+                response.headerValue("Content-Type"))) {
+            for (String token : tokensIn(initiatingRequest)) {
+                onBaseline.accept(token, initiatingRequest);
+            }
+        }
+    }
+
+    /** Every JWT the request carries, in headers, URL or body. */
+    private Set<String> tokensIn(HttpRequest request) {
+        Set<String> found = new LinkedHashSet<>();
+        for (HttpHeader header : request.headers()) {
+            if (header.name().equalsIgnoreCase("Authorization")) {
+                String normalized = JWTDetector.normalize(header.value());
+                if (detector.isJWT(normalized)) {
+                    found.add(normalized);
+                }
+            }
+            else {
+                found.addAll(detector.findTokens(header.value()));
+            }
+        }
+        found.addAll(detector.findTokens(request.url()));
+        found.addAll(detector.findTokens(request.bodyToString()));
+        return found;
     }
 
     private void emit(String token, DetectedToken.TokenSource source,

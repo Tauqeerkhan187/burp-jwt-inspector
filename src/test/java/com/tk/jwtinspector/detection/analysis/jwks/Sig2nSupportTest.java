@@ -20,7 +20,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * key, and extracting only the X.509 candidate keys from sig2n-style output.
  */
 
-class Sign2SupportTest {
+class Sig2nSupportTest {
 
     /** A token as captured in traffic; the signature isn't checked here. */
     private static String token(String alg, String kid, String sub) {

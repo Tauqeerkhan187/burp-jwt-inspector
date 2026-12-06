@@ -3,16 +3,20 @@ package com.tk.jwtinspector.detection.analysis.verify;
 import burp.api.montoya.MontoyaApi;
 import burp.api.montoya.http.message.requests.HttpRequest;
 import burp.api.montoya.http.message.responses.HttpResponse;
+import com.tk.jwtinspector.detection.analysis.verify.VerdictClassifier.Observed;
+
+import java.util.Locale;
 
 import static com.tk.jwtinspector.detection.analysis.verify.VerificationResult.Verdict;
 
 /**
  * Author: TK
  * Date: 19-11-2026
- * Purpose: Differential oracle for forged tokens. Replays the baseline request
- * (original token) and the attack request (forged token) against the live server
- * and classifies whether the forged token was accepted, by comparing status codes
- * and response sizes — not by assuming HTTP 200 means success.
+ * Purpose: Differential oracle for forged tokens. Sends the same request three
+ * times: with the real token (baseline), with the real token's signature broken
+ * (negative control) and with the forged token. Classifies the forged token as
+ * accepted only if it behaves like the real token on a page that refuses the
+ * broken one, instead of assuming HTTP 200 means success.
  *
  * Blocking network calls: callers must run verify() off the Swing EDT.
  */
@@ -25,44 +29,62 @@ public class ForgeVerifier {
         this.api = api;
     }
 
-    public VerificationResult verify(HttpRequest baselineRequest, HttpRequest forgedRequest) {
-        
+    public VerificationResult verify(HttpRequest baselineRequest, HttpRequest controlRequest,
+                                     HttpRequest forgedRequest) {
         try {
-            HttpResponse baseline = api.http().sendRequest(baselineRequest).response();
-            HttpResponse forged = api.http().sendRequest(forgedRequest).response();
+            String target = baselineRequest.method() + " " + baselineRequest.path();
+            HttpResponse baseline = send(baselineRequest);
+            HttpResponse control = send(controlRequest);
+            HttpResponse forged = send(forgedRequest);
 
-            if (baseline == null || forged == null) {
-                return new VerificationResult(Verdict.ERROR, -1, -1, -1, -1,
-                        "No response received for one of the requests.");
+            if (baseline == null || control == null || forged == null) {
+                return VerificationResult.error("No response received for one of the requests.");
             }
 
-            int baseStatus = baseline.statusCode();
-            int forgedStatus = forged.statusCode();
-            int baseLen = baseline.body().length();
-            int forgedLen = forged.body().length();
+            Observed b = observe(baseline);
+            Observed c = observe(control);
+            Observed f = observe(forged);
+            Verdict verdict = VerdictClassifier.classify(b, c, f);
 
-            Verdict verdict = VerdictClassifier.classify(baseStatus, forgedStatus, baseLen, forgedLen);
-            return new VerificationResult(verdict, baseStatus, forgedStatus, baseLen, forgedLen, describe(verdict, baseStatus, forgedStatus, baseLen, forgedLen));
-
-        }
-        catch(Exception e) {
-            return new VerificationResult(Verdict.ERROR, -1, -1, -1, -1, "Request failed: " + e.getMessage());
-
+            return new VerificationResult(verdict,
+                    b.status(), c.status(), f.status(),
+                    b.length(), c.length(), f.length(),
+                    describe(verdict, target, b, c, f));
+        } catch (Exception e) {
+            return VerificationResult.error("Request failed: " + e.getMessage());
         }
     }
 
-    private String describe(Verdict v, int base, int forged, int baseLen, int forgedLen) {
+    private HttpResponse send(HttpRequest request) {
+        return api.http().sendRequest(request).response();
+    }
 
-        String nums = String.format(
-                "forged HTTP %d (%d bytes) vs baseline HTTP %d (%d bytes)",
-                forged, forgedLen, base, baseLen);
-        
+    private static Observed observe(HttpResponse response) {
+        return new Observed(response.statusCode(), response.body().length());
+    }
+
+    private static String describe(Verdict v, String target, Observed b, Observed c, Observed f) {
+        String nums = String.format(Locale.ROOT,
+                "%s: real token HTTP %d (%d bytes), broken signature HTTP %d (%d bytes), forged HTTP %d (%d bytes)",
+                target, b.status(), b.length(), c.status(), c.length(), f.status(), f.length());
+
         return switch (v) {
-
-            case ACCEPTED -> "server treated the Forged token like the real one - " + nums;
+            case ACCEPTED -> "server treated the forged token like the real one and refused a broken signature - " + nums;
             case REJECTED -> "server refused the forged token - " + nums;
-            case INCONCLUSIVE -> "couldn't decide automatically, compare manually - " + nums;
+            case INCONCLUSIVE -> inconclusiveReason(b, c) + " - " + nums;
             case ERROR -> nums;
-        }; 
+        };
+    }
+
+    private static String inconclusiveReason(Observed baseline, Observed control) {
+        if (!VerdictClassifier.isSuccess(baseline.status())) {
+            return "the real token doesn't get a normal page here, so this request can't tell good tokens "
+                    + "from bad. Browse to a page that needs login, then retry";
+        }
+        if (VerdictClassifier.looksAlike(baseline, control)) {
+            return "a broken signature gets the same response as the real token, so this page doesn't "
+                    + "check the token. Browse to a page that needs login, then retry";
+        }
+        return "couldn't decide automatically, compare the responses manually";
     }
 }

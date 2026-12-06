@@ -9,6 +9,8 @@ import com.tk.jwtinspector.detection.analysis.forge.TokenForger;
 import com.tk.jwtinspector.detection.analysis.jwks.Sig2nSupport;
 import com.tk.jwtinspector.detection.analysis.verify.ForgeVerifier;
 import com.tk.jwtinspector.detection.analysis.verify.VerificationResult.Verdict;
+import com.tk.jwtinspector.detection.analysis.verify.VerificationResult;
+
 
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
@@ -48,6 +50,7 @@ class KeyRecoveryDialog extends JDialog {
     private final DetectedToken token;
     private final MontoyaApi api;
     private final Consumer<String> onKeyFound;
+    private final HttpRequest replayRequest;
     private final TokenForger forger = new TokenForger();
 
     private final JTextArea outputArea = new JTextArea(8, 60);
@@ -60,6 +63,7 @@ class KeyRecoveryDialog extends JDialog {
         this.token = token;
         this.api = api;
         this.onKeyFound = onKeyFound;
+        this.replayRequest = store.replayRequestFor(token);
         buildUI(store);
         pack();
         setSize(Math.max(760, getWidth()), getHeight());
@@ -106,10 +110,15 @@ class KeyRecoveryDialog extends JDialog {
         step2.add(new JScrollPane(outputArea), BorderLayout.CENTER);
 
         // Bottom: status + buttons
-        findButton.setEnabled(partner != null && token.originalRequest() != null);
+        findButton.setEnabled(replayRequest != null);
         findButton.addActionListener(e -> onFind());
-        if (token.originalRequest() == null) {
-            setStatus("No original request was captured for this token, so candidates can't be tested.", RED);
+        if (replayRequest == null) {
+            setStatus("No GET request carrying this token was captured yet. Browse to a page that "
+                    + "needs login, then reopen this dialog.", RED);
+        }
+        else {
+            setStatus("Candidates will be tested on " + replayRequest.method() + " "
+                    + replayRequest.path(), BLUE);
         }
 
         JButton closeButton = new JButton("Close");
@@ -138,11 +147,22 @@ class KeyRecoveryDialog extends JDialog {
             return;
         }
 
-        HttpRequest original = token.originalRequest();
+        HttpRequest original = replayRequest;
+        // Every candidate token goes where this control token goes, so checking it covers them all.
+        HttpRequest control = TokenSubstitution.withForgedToken(token, original,
+                TokenForger.withBrokenSignature(token.rawToken()));
+        String problem = TokenSubstitution.whyNotVerifiable(token.rawToken(), original, control);
+        if (problem != null) {
+            setStatus(problem, RED);
+            return;
+        }
+
         ForgeVerifier verifier = new ForgeVerifier(api);
         findButton.setEnabled(false);
 
         new SwingWorker<Integer, String>() {
+            private VerificationResult last;   // the last check, used to explain a failure
+
             @Override
             protected Integer doInBackground() {
                 for (int i = 0; i < pems.size(); i++) {
@@ -152,8 +172,12 @@ class KeyRecoveryDialog extends JDialog {
                         continue;
                     }
                     HttpRequest attack = TokenSubstitution.withForgedToken(token, original, forged.forgedToken());
-                    if (verifier.verify(original, attack).verdict() == Verdict.ACCEPTED) {
+                    last = verifier.verify(original, control, attack);
+                    if (last.verdict() == Verdict.ACCEPTED) {
                         return i;
+                    }
+                    if (!last.baselineUsable()) {
+                        return -1;   // this page can't tell good tokens from bad, so testing more is pointless
                     }
                 }
                 return -1;
@@ -168,14 +192,18 @@ class KeyRecoveryDialog extends JDialog {
             protected void done() {
                 findButton.setEnabled(true);
                 try {
-                    int found = get();
+                    int found = get();   // get() first: it makes `last` safe to read here
                     if (found >= 0) {
                         onKeyFound.accept(pems.get(found));
                         setStatus("Candidate " + (found + 1) + " of " + pems.size()
                                 + " was ACCEPTED. Its key is now in the alg-confusion tab.", GREEN);
+                    } else if (last != null && !last.baselineUsable()) {
+                        setStatus("Couldn't test the candidates: " + last.detail(), RED);
+                    } else if (last != null) {
+                        setStatus("None of the " + pems.size() + " candidates was accepted. Last check: "
+                                + last.detail(), RED);
                     } else {
-                        setStatus("None of the " + pems.size() + " candidates was accepted. Check that this "
-                                + "token was captured in a request to a protected page.", RED);
+                        setStatus("None of the candidates could be turned into a forged token.", RED);
                     }
                 } catch (Exception ex) {
                     setStatus("Failed: " + ex.getMessage(), RED);

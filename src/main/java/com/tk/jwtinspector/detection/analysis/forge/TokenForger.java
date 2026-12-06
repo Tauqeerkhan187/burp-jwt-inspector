@@ -278,6 +278,28 @@ public class TokenForger {
                 .generate();
     }
 
+     /**
+     * The token with its signature deliberately broken: the verification oracle's
+     * negative control. If a page treats this like the real token, the page doesn't
+     * check the signature and can't prove a forgery worked.
+     *
+     * Changes a character in the MIDDLE of the signature. The last base64url
+     * character partly encodes padding bits, so changing it can decode to the
+     * same signature bytes and leave the "broken" token valid.
+     */
+
+    public static String withBrokenSignature(String token) {
+        int dot = token.lastIndexOf('.');
+        String signature = token.substring(dot + 1);
+        if (signature.isEmpty()) {
+            return token + "AAAA"; // unsigned token: give it a fake signature.
+        }
+        int mid = signature.length() / 2;
+        char replacement = signature.charAt(mid) == 'A' ? 'B' : 'A';
+        return token.substring(0, dot + 1)
+                + signature.substring(0, mid) + replacement + signature.substring(mid + 1);
+    }
+
     // Helpers
 
     private byte[] hmac(String macAlg, byte[] key, byte[] data) throws Exception {

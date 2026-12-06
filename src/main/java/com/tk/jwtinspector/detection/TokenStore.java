@@ -1,5 +1,7 @@
 package com.tk.jwtinspector.detection;
 
+import burp.api.montoya.http.message.requests.HttpRequest;
+
 import javax.swing.SwingUtilities;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -24,6 +26,10 @@ public class TokenStore {
             java.util.Collections.synchronizedMap(new LinkedHashMap<>());
 
     private final Map<String, String> crackedSecrets =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
+    // rawToken -> latest GET the server accepted it on (BaselinePolicy)
+    private final Map<String, HttpRequest> baselines =
             new java.util.concurrent.ConcurrentHashMap<>();
 
     private final java.util.List<Consumer<DetectedToken>> listeners =
@@ -86,6 +92,31 @@ public class TokenStore {
         return crackedSecrets.get(rawToken);
     }
 
+    /** Records a request on which the server accepted this token. */
+    public void recordBaseline(String rawToken, HttpRequest request) {
+        if (tokens.containsKey(rawToken)) {
+            baselines.put(rawToken, request);
+
+        }
+    }
+
+    /**
+     * The request to replay when testing a forgery of this token: the latest
+     * GET that accepted it, else its first sighting if that was a GET. Returns
+     * null rather than a request that might change state (a POST that changes
+     * an email or places an order), so the oracle never repeats a real action.
+     */
+    public HttpRequest replayRequestFor(DetectedToken token) {
+        HttpRequest baseline = baselines.get(token.rawToken());
+        if (baseline != null) {
+            return baseline;
+
+        }
+        HttpRequest first = token.originalRequest();
+        return first != null && "GET".equalsIgnoreCase(first.method()) ? first : null;
+
+    }
+
     public void addListener(Consumer<DetectedToken> listener) {
         listeners.add(listener);
     }
@@ -100,6 +131,7 @@ public class TokenStore {
         }
         findingsByToken.clear();
         crackedSecrets.clear();
+        baselines.clear();
         SwingUtilities.invokeLater(() -> {
             for (Consumer<DetectedToken> listener : listeners) {
                 listener.accept(null);

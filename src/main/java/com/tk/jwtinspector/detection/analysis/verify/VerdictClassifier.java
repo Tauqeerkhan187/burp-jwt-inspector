@@ -5,9 +5,12 @@ import com.tk.jwtinspector.detection.analysis.verify.VerificationResult.Verdict;
 /**
  * Author: TK
  * Date: 22-11-2026
- * Purpose: Pure decision logic for the verification oracle. Compares the forged
- * response against the baseline (real token) response and returns a verdict.
- * Has no Burp/Montoya dependency, so it can be unit-tested directly.
+ * Purpose: Pure decision logic for the verification oracle. Compares three
+ * responses to the same request: the real token (baseline), the real token with
+ * a broken signature (control) and the forged token. A forgery only counts as
+ * ACCEPTED when the page provably checks the token: the broken signature must
+ * get a different response than the real token. Has no Burp/Montoya
+ * dependency, so it can be unit-tested directly.
  */
 
 final class VerdictClassifier {
@@ -15,28 +18,39 @@ final class VerdictClassifier {
     // Bodies whose sizes differ by less than this fraction count as "about the same".
     static final double LENGTH_TOLERANCE = 0.05;
 
-    private VerdictClassifier() {  }
+    /** The parts of a response the oracle compares. */
+    record Observed(int status, int length) { }
 
-    static Verdict classify(int baseStatus, int forgedStatus, int baseLen, int forgedLen) {
-        // Clear auth failure.
-        if (forgedStatus == 401 || forgedStatus == 403) return Verdict.REJECTED;
-        // Bounced to login when the real token wasn't.
-        if ((forgedStatus == 301 || forgedStatus == 302) && baseStatus != forgedStatus) {
+    private VerdictClassifier() { }
 
-            return Verdict.REJECTED;
-        }
-        // The baseline must be a real page (2xx). If even the real token gets a
-        // redirect or error here, this endpoint can't tell us anything.
-        if (baseStatus < 200 || baseStatus >= 300) return Verdict.INCONCLUSIVE;
-
-        // Same status as the authenticated baseline AND a similar-sized body.
-        if (forgedStatus == baseStatus && similarSize(baseLen, forgedLen)) return Verdict.ACCEPTED;
+    static Verdict classify(Observed baseline, Observed control, Observed forged) {
+        // 1. The real token must get a normal page here, or this request can't tell anything.
+        if (!isSuccess(baseline.status())) return Verdict.INCONCLUSIVE;
+        // 2. Clear refusals of the forged token: auth error or bounced to login.
+        if (isRefusal(forged.status())) return Verdict.REJECTED;
+        // 3. A broken signature looks like the real token: this page doesn't check it.
+        if (looksAlike(baseline, control)) return Verdict.INCONCLUSIVE;
+        // 4. Forged behaves like the real token, and unlike the broken one.
+        if (looksAlike(baseline, forged)) return Verdict.ACCEPTED;
+        // 5. Forged behaves like the broken one.
+        if (looksAlike(control, forged)) return Verdict.REJECTED;
         return Verdict.INCONCLUSIVE;
+    }
+
+    static boolean isSuccess(int status) {
+        return status >= 200 && status < 300;
+    }
+
+    static boolean looksAlike(Observed a, Observed b) {
+        return a.status() == b.status() && similarSize(a.length(), b.length());
     }
 
     static boolean similarSize(int a, int b) {
         int max = Math.max(a, b);
         return max == 0 || Math.abs(a - b) <= max * LENGTH_TOLERANCE;
+    }
 
+    private static boolean isRefusal(int status) {
+        return status == 401 || status == 403 || (status >= 300 && status < 400);
     }
 }

@@ -38,7 +38,7 @@ public class JWTInspectorExtension implements BurpExtension {
         store.setAnalyzer(analyzer);
         JWTDetector detector = new JWTDetector();
 
-        ProxyHttpHandler handler = new ProxyHttpHandler(detector, store::add, logging);
+        ProxyHttpHandler handler = new ProxyHttpHandler(detector, store::add, store::recordBaseline, logging);
         api.proxy().registerRequestHandler(handler);
         api.proxy().registerResponseHandler(handler);
 

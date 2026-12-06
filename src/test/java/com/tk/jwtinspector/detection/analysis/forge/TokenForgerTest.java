@@ -210,5 +210,20 @@ class TokenForgerTest {
         assertFalse(f.success());
         assertTrue(f.errorMessage().toLowerCase().contains("json"));
 
-    } 
+    }
+
+    @Test
+    void brokenSignature_keepsHeaderAndPayload_butNoLongerVerifies() throws Exception {
+        String original = hs256(SECRET);
+        String broken = TokenForger.withBrokenSignature(original);
+
+        String[] o = original.split("\\.", -1);
+        String[] b = broken.split("\\.", -1);
+        assertEquals(o[0], b[0], "header is unchanged");
+        assertEquals(o[1], b[1], "payload is unchanged");
+        assertEquals(o[2].length(), b[2].length(), "signature keeps its length");
+
+        assertTrue(hmacVerifies(original, SECRET));
+        assertFalse(hmacVerifies(broken, SECRET), "the control token must be invalid");
+    }
 }
