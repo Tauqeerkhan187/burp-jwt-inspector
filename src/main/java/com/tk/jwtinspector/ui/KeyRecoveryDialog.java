@@ -31,6 +31,7 @@ import java.awt.Window;
 import java.awt.datatransfer.StringSelection;
 import java.util.List;
 import java.util.function.Consumer;
+import java.util.Objects;
 
 /**
  * Author: TK
@@ -71,7 +72,13 @@ class KeyRecoveryDialog extends JDialog {
     }
 
     private void buildUI(TokenStore store) {
-        List<String> captured = store.snapshot().stream().map(DetectedToken::rawToken).toList();
+        // Tokens from another host come from another signer, whatever their headers say.
+        String host = hostOf(token);
+        List<String> captured = store.snapshot().stream()
+                .filter(t -> Objects.equals(hostOf(t), host))
+                .map(DetectedToken::rawToken)
+                .toList();
+
         String partner = Sig2nSupport.partnerFor(token.rawToken(), captured);
 
         // Step 1: the command
@@ -225,5 +232,10 @@ class KeyRecoveryDialog extends JDialog {
         area.setWrapStyleWord(false);
         area.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
         return area;
+    }
+
+    private static String hostOf(DetectedToken t) {
+        return t.originalRequest() == null ? null : t.originalRequest().httpService().host();
+
     }
 }

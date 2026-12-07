@@ -583,17 +583,17 @@ public class ForgeDialog extends JDialog {
                 }
 
                 case REJECTED -> {
-                    statusLabel.setText("Rejected - " + r.detail());
+                    statusLabel.setText("REJECTED - " + r.detail());
                     statusLabel.setForeground(new Color(0xC0, 0x40, 0x10));
                 }
 
                 case INCONCLUSIVE -> {
-                    statusLabel.setText("Inconclusive - " + r.detail());
+                    statusLabel.setText("INCONCLUSIVE - " + r.detail());
                     statusLabel.setForeground(new Color(0xE0, 0xA0, 0x10));
                 }
                 
                 case ERROR -> {
-                    statusLabel.setText("Error - " + r.detail());
+                    statusLabel.setText("ERROR - " + r.detail());
                     statusLabel.setForeground(new Color(0xC0, 0x10, 0x10));
                 }
             }

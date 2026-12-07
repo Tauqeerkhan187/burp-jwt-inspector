@@ -36,8 +36,9 @@ public final class Sig2nSupport {
     }
 
     /**
-     * A different token signed with the same RSA key: same alg (RS* or PS*) and
-     * same kid. Returns null if there's no such token.
+     * A different token signed with the same RSA key: same alg (RS* or PS*),
+     * same kid and same issuer (iss). Matching iss stops two apps that both
+     * omit kid from being paired. Returns null if there's no such token.
      */
     public static String partnerFor(String token, List<String> candidates) {
         String alg = algOf(token);
@@ -45,16 +46,18 @@ public final class Sig2nSupport {
             return null;
         }
         String kid = JwksKeys.kidOf(token);
+        String iss = issOf(token);
         for (String other : candidates) {
             if (!other.equals(token)
                     && alg.equals(algOf(other))
-                    && Objects.equals(kid, JwksKeys.kidOf(other))) {
+                    && Objects.equals(kid, JwksKeys.kidOf(other))
+                    && Objects.equals(iss, issOf(other))) {
                 return other;
             }
         }
         return null;
     }
-
+    
     /**
      * The X.509 PEM keys in sig2n's output, in the order printed, without
      * duplicates. Finds every long base64 string and keeps those that decode to
@@ -81,6 +84,15 @@ public final class Sig2nSupport {
         try {
             return JWTParser.parse(token).getHeader().getAlgorithm().getName();
         } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private static String issOf(String token) {
+        try {
+            return JWTParser.parse(token).getJWTClaimsSet().getIssuer();
+        }
+        catch (Exception e) {
             return null;
         }
     }

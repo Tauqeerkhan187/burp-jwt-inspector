@@ -29,6 +29,13 @@ class Sig2nSupportTest {
 
     }
 
+    /** Like token(), with an iss claim. */
+    private static String tokenWithIss(String alg, String kid, String sub, String iss) {
+        String header = "{\"alg\":\"" + alg + "\",\"kid\":\"" + kid + "\"}";
+        String payload = "{\"sub\":\"" + sub + "\",\"iss\":\"" + iss + "\"}";
+        return Base64URL.encode(header) + "." + Base64URL.encode(payload) + ".c2ln";
+    }
+
     private static String b64(String text) {
         return Base64.getEncoder().encodeToString(text.getBytes(StandardCharsets.UTF_8));
 
@@ -66,6 +73,18 @@ class Sig2nSupportTest {
     void partnerFor_hmacToken_hasNoPartner() {
         String mine = token("HS256", "k1", "wiener");
         assertNull(Sig2nSupport.partnerFor(mine, List.of(token("HS256", "k1", "other"))));
+
+    }
+
+    @Test
+    void partnerFor_requiresSameIssuer() {
+        // Two apps with the same alg and kid must not be paired: different signers.
+        String mine = tokenWithIss("RS256", "k1", "wiener", "portswigger");
+        String sameIssuer = tokenWithIss("RS256", "k1", "carlos", "portswigger");
+        String otherIssuer = tokenWithIss("RS256", "k1", "carlos", "other-app");
+
+        assertNull(Sig2nSupport.partnerFor(mine, List.of(otherIssuer)));
+        assertEquals(sameIssuer, Sig2nSupport.partnerFor(mine, List.of(otherIssuer, sameIssuer)));
 
     }
 
