@@ -384,7 +384,7 @@ public class ForgeDialog extends JDialog {
         private final JButton copyButton = new JButton("Copy");
         private final JButton sendToRepeaterButton = new JButton("Send to Repeater");
         private final JButton verifyButton = new JButton("Verify on server");
-        private final JLabel statusLabel = new JLabel(" ");
+        private final StatusArea statusArea = new StatusArea();
         private final JTextArea warningsArea = new JTextArea(3, 40);
 
         ForgeTab(ForgeAttack attack) {
@@ -446,8 +446,8 @@ public class ForgeDialog extends JDialog {
             add(centerScroll, BorderLayout.CENTER);
 
             JPanel bottom = new JPanel(new BorderLayout(0, 6));
-            statusLabel.setForeground(new Color(0x40, 0x60, 0x80));
-            bottom.add(statusLabel, BorderLayout.NORTH);
+            statusArea.setForeground(new Color(0x40, 0x60, 0x80));
+            bottom.add(statusArea, BorderLayout.NORTH);
             JPanel genRow = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
             genRow.add(generateButton);
             bottom.add(genRow, BorderLayout.SOUTH);
@@ -471,8 +471,8 @@ public class ForgeDialog extends JDialog {
                 copyButton.setEnabled(true);
                 sendToRepeaterButton.setEnabled(repeaterRequest() != null);
                 verifyButton.setEnabled(replayRequest() != null);
-                statusLabel.setText("Forged successfully.");
-                statusLabel.setForeground(new Color(0x1A, 0x86, 0x1A));
+                statusArea.setText("Forged successfully.");
+                statusArea.setForeground(new Color(0x1A, 0x86, 0x1A));
 
                 StringBuilder warnings = new StringBuilder();
                 for (String w : result.warnings()) {
@@ -484,8 +484,8 @@ public class ForgeDialog extends JDialog {
                 copyButton.setEnabled(false);
                 sendToRepeaterButton.setEnabled(false);
                 verifyButton.setEnabled(false);
-                statusLabel.setText("Failed: " + result.errorMessage());
-                statusLabel.setForeground(new Color(0xC0, 0x10, 0x10));
+                statusArea.setText("Failed: " + result.errorMessage());
+                statusArea.setForeground(new Color(0xC0, 0x10, 0x10));
                 warningsArea.setText("");
             }
         }
@@ -503,14 +503,14 @@ public class ForgeDialog extends JDialog {
         private void onSendToRepeater() {
             HttpRequest original = repeaterRequest();
             if (original == null) {
-                statusLabel.setText("No original request captured for this token.");
-                statusLabel.setForeground(new Color(0xC0, 0x10, 0x10));
+                statusArea.setText("No original request captured for this token.");
+                statusArea.setForeground(new Color(0xC0, 0x10, 0x10));
                 return;
             }
 
             String forged = outputArea.getText();
             if (forged.isEmpty()) {
-                statusLabel.setText("Generate a token first.");
+                statusArea.setText("Generate a token first.");
                 return;
             }
 
@@ -519,11 +519,11 @@ public class ForgeDialog extends JDialog {
                 String repeaterTabName = "JWT Inspector: " + attack.displayName();
                 api.repeater().sendToRepeater(modified, repeaterTabName);
 
-                statusLabel.setText("Sent to Repeater (tab \"" + repeaterTabName + "\").");
-                statusLabel.setForeground(new Color(0x1A, 0x86, 0x1A));
+                statusArea.setText("Sent to Repeater (tab \"" + repeaterTabName + "\").");
+                statusArea.setForeground(new Color(0x1A, 0x86, 0x1A));
             } catch (Throwable t) {
-                statusLabel.setText("Failed: " + t.getMessage());
-                statusLabel.setForeground(new Color(0xC0, 0x10, 0x10));
+                statusArea.setText("Failed: " + t.getMessage());
+                statusArea.setForeground(new Color(0xC0, 0x10, 0x10));
             }
         }
 
@@ -578,23 +578,23 @@ public class ForgeDialog extends JDialog {
 
             switch (r.verdict()) {
                 case ACCEPTED -> {
-                    statusLabel.setText("ACCEPTED - " + r.detail());
-                    statusLabel.setForeground(new Color(0x1A, 0x86, 0x1A));
+                    statusArea.setText("ACCEPTED: " + r.detail());
+                    statusArea.setForeground(new Color(0x1A, 0x86, 0x1A));
                 }
 
                 case REJECTED -> {
-                    statusLabel.setText("REJECTED - " + r.detail());
-                    statusLabel.setForeground(new Color(0xC0, 0x40, 0x10));
+                    statusArea.setText("REJECTED: " + r.detail());
+                    statusArea.setForeground(new Color(0xC0, 0x40, 0x10));
                 }
 
                 case INCONCLUSIVE -> {
-                    statusLabel.setText("INCONCLUSIVE - " + r.detail());
-                    statusLabel.setForeground(new Color(0xE0, 0xA0, 0x10));
+                    statusArea.setText("INCONCLUSIVE: " + r.detail());
+                    statusArea.setForeground(new Color(0xE0, 0xA0, 0x10));
                 }
                 
                 case ERROR -> {
-                    statusLabel.setText("ERROR - " + r.detail());
-                    statusLabel.setForeground(new Color(0xC0, 0x10, 0x10));
+                    statusArea.setText("ERROR: " + r.detail());
+                    statusArea.setForeground(new Color(0xC0, 0x10, 0x10));
                 }
             }
         }
@@ -635,9 +635,7 @@ public class ForgeDialog extends JDialog {
 
         /** Lets subclasses report progress in the shared status line. */
         protected void setStatus(String text, Color color) {
-            statusLabel.setText(text);
-            statusLabel.setForeground(color);
-            statusLabel.setToolTipText(text);
+            statusArea.show(text, color);
         }
     }
 

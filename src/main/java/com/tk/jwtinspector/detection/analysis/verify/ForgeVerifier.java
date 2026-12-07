@@ -69,22 +69,22 @@ public class ForgeVerifier {
                 target, b.status(), b.length(), c.status(), c.length(), f.status(), f.length());
 
         return switch (v) {
-            case ACCEPTED -> "server treated the forged token like the real one and refused a broken signature - " + nums;
-            case REJECTED -> "server refused the forged token - " + nums;
-            case INCONCLUSIVE -> inconclusiveReason(b, c) + " - " + nums;
+            case ACCEPTED -> "Server treated the forged token like the real one and refused a broken signature.\n" + nums;
+            case REJECTED -> "Server refused the forged token.\n" + nums;
+            case INCONCLUSIVE -> inconclusiveReason(b, c) + ".\n" + nums;
             case ERROR -> nums;
         };
     }
 
     private static String inconclusiveReason(Observed baseline, Observed control) {
         if (!VerdictClassifier.isSuccess(baseline.status())) {
-            return "the real token doesn't get a normal page here, so this request can't tell good tokens "
+            return "The real token doesn't get a normal page here, so this request can't tell good tokens "
                     + "from bad. Browse to a page that needs login, then retry";
         }
         if (VerdictClassifier.looksAlike(baseline, control)) {
-            return "a broken signature gets the same response as the real token, so this page doesn't "
+            return "A broken signature gets the same response as the real token, so this page doesn't "
                     + "check the token. Browse to a page that needs login, then retry";
         }
-        return "couldn't decide automatically, compare the responses manually";
+        return "Couldn't decide automatically, compare the responses manually";
     }
 }

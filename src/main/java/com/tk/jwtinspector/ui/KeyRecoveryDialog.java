@@ -56,7 +56,7 @@ class KeyRecoveryDialog extends JDialog {
 
     private final JTextArea outputArea = new JTextArea(8, 60);
     private final JButton findButton = new JButton("Find the working key");
-    private final JLabel statusLabel = new JLabel(" ");
+    private final StatusArea statusArea = new StatusArea();
 
     KeyRecoveryDialog(Window parent, DetectedToken token, TokenStore store,
                       MontoyaApi api, Consumer<String> onKeyFound) {
@@ -135,7 +135,7 @@ class KeyRecoveryDialog extends JDialog {
         buttons.add(closeButton);
 
         JPanel bottom = new JPanel(new BorderLayout(0, 6));
-        bottom.add(statusLabel, BorderLayout.NORTH);
+        bottom.add(statusArea, BorderLayout.NORTH);
         bottom.add(buttons, BorderLayout.SOUTH);
 
         JPanel root = new JPanel(new BorderLayout(0, 12));
@@ -220,9 +220,7 @@ class KeyRecoveryDialog extends JDialog {
     }
 
     private void setStatus(String text, Color color) {
-        statusLabel.setText(text);
-        statusLabel.setForeground(color);
-        statusLabel.setToolTipText(text);
+        statusArea.show(text, color);
     }
 
     private static JTextArea monospaceReadOnly(String text) {
