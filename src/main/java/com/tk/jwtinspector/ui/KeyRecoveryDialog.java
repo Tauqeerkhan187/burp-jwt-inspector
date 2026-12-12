@@ -51,7 +51,7 @@ class KeyRecoveryDialog extends JDialog {
     private final DetectedToken token;
     private final MontoyaApi api;
     private final Consumer<String> onKeyFound;
-    private final HttpRequest replayRequest;
+	private final TokenStore store;
     private final TokenForger forger = new TokenForger();
 
     private final JTextArea outputArea = new JTextArea(8, 60);
@@ -64,7 +64,7 @@ class KeyRecoveryDialog extends JDialog {
         this.token = token;
         this.api = api;
         this.onKeyFound = onKeyFound;
-        this.replayRequest = store.replayRequestFor(token);
+        this.store = store;
         buildUI(store);
         pack();
         setSize(Math.max(760, getWidth()), getHeight());
@@ -117,15 +117,16 @@ class KeyRecoveryDialog extends JDialog {
         step2.add(new JScrollPane(outputArea), BorderLayout.CENTER);
 
         // Bottom: status + buttons
-        findButton.setEnabled(replayRequest != null);
+
+        // The page to replay is looked up when Find is clicked, so browsing to
+        // My account while this dialog is open is picked up.
         findButton.addActionListener(e -> onFind());
-        if (replayRequest == null) {
-            setStatus("No GET request carrying this token was captured yet. Browse to a page that "
-                    + "needs login, then reopen this dialog.", RED);
-        }
-        else {
-            setStatus("Candidates will be tested on " + replayRequest.method() + " "
-                    + replayRequest.path(), BLUE);
+        HttpRequest replay = store.replayRequestFor(token);
+        if (replay == null) {
+            setStatus(TokenSubstitution.NO_BASELINE, RED);
+        } 
+		else {
+				setStatus("Candidates will be tested on " + replay.method() + " " + replay.path(), BLUE);
         }
 
         JButton closeButton = new JButton("Close");
@@ -154,7 +155,12 @@ class KeyRecoveryDialog extends JDialog {
             return;
         }
 
-        HttpRequest original = replayRequest;
+        HttpRequest original = store.replayRequestFor(token);   // read now, not when the dialog opened
+        if (original == null) {
+            setStatus(TokenSubstitution.NO_BASELINE, RED);
+            return;
+        }
+
         // Every candidate token goes where this control token goes, so checking it covers them all.
         HttpRequest control = TokenSubstitution.withForgedToken(token, original,
                 TokenForger.withBrokenSignature(token.rawToken()));

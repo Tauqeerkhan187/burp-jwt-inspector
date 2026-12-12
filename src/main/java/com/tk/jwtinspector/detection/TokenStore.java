@@ -100,21 +100,15 @@ public class TokenStore {
         }
     }
 
-    /**
-     * The request to replay when testing a forgery of this token: the latest
-     * GET that accepted it, else its first sighting if that was a GET. Returns
-     * null rather than a request that might change state (a POST that changes
-     * an email or places an order), so the oracle never repeats a real action.
-     */
+   /**
+    * The request to replay when testing a forgery of this token: the latest
+    * GET that returned a 2xx page while carrying it, or null if there is none.
+    * No fallback to where the token was first seen: that is usually /login or
+    * /logout, which redirect and can't tell good tokens from bad.
+    */
+
     public HttpRequest replayRequestFor(DetectedToken token) {
-        HttpRequest baseline = baselines.get(token.rawToken());
-        if (baseline != null) {
-            return baseline;
-
-        }
-        HttpRequest first = token.originalRequest();
-        return first != null && "GET".equalsIgnoreCase(first.method()) ? first : null;
-
+        return baselines.get(token.rawToken());
     }
 
     public void addListener(Consumer<DetectedToken> listener) {

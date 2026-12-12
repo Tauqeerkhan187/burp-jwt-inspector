@@ -15,6 +15,10 @@ final class TokenSubstitution {
 
     private TokenSubstitution() { }
 
+    /** Shown when a token has never been seen on a page that needs login. */
+    static final String NO_BASELINE = "This token hasn't been seen on a page that needs login yet. "
+        + "Open one with it in the browser (e.g. My account), then retry.";
+
     /**
      * Returns a copy of `original` with the JWT replaced wherever the request
      * carries it (headers, body, URL). If it carries it nowhere (e.g. the login

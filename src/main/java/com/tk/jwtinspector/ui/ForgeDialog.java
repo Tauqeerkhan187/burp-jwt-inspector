@@ -470,7 +470,7 @@ public class ForgeDialog extends JDialog {
                 outputArea.setCaretPosition(0);
                 copyButton.setEnabled(true);
                 sendToRepeaterButton.setEnabled(repeaterRequest() != null);
-                verifyButton.setEnabled(replayRequest() != null);
+                verifyButton.setEnabled(true);
                 statusArea.setText("Forged successfully.");
                 statusArea.setForeground(new Color(0x1A, 0x86, 0x1A));
 
@@ -530,8 +530,7 @@ public class ForgeDialog extends JDialog {
         private void onVerify() {
             HttpRequest original = replayRequest();
             if (original == null) {
-                setStatus("No GET request carrying this token was captured. "
-                        + "Browse to a page that needs login, then retry.", new Color(0xC0, 0x10, 0x10));
+                setStatus(TokenSubstitution.NO_BASELINE, new Color(0xC0, 0x10, 0x10));
                 return;
             }
             String forged = outputArea.getText();
