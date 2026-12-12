@@ -4,6 +4,8 @@ import org.junit.jupiter.api.Test;
 
 import java.util.List;
 
+import java.time.Duration;
+
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
@@ -53,5 +55,27 @@ class JWTDetectorTest {
     @Test
     void normalize_stripsBearerAndTrims() {
         assertEquals(JWT, JWTDetector.normalize("  Bearer " + JWT + "  "));
+    }
+
+    @Test
+    void findTokens_stillFindsTokensAfterCommonDelimiters() {
+        // The linear-time pattern only matches tokens that don't follow another base64url
+        // character. Real tokens always follow a delimiter; check the usual places.
+        for (String text : List.of(
+                "Authorization: Bearer " + JWT,
+                "{\"access_token\":\"" + JWT + "\"}",
+                "/callback?token=" + JWT + "&state=x",
+                "session=" + JWT)) {
+            assertEquals(List.of(JWT), detector.findTokens(text), text);
+        }
+    }
+
+    @Test
+    void findTokens_hostileInput_isScannedInLinearTime() {
+        // Security review (TK-01 / JWT-01): "eyJ" repeated with no dots made the old pattern
+        // restart at every "eyJ" and rescan to the end; 128 KB took 18 s. 1 MB must now be fast.
+        String hostile = "eyJ".repeat(350_000);   // about 1 MB, no dots
+        assertTimeoutPreemptively(Duration.ofSeconds(2), () ->
+                assertTrue(detector.findTokens(hostile).isEmpty()));
     }
 }

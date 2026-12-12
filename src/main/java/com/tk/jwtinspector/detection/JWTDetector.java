@@ -21,10 +21,14 @@ import java.util.regex.Pattern;
 
 public class JWTDetector {
 
-    // 3 base64url segments. last one may be empty (alg:none tokens).
+    // 3 base64url segments; the last may be empty (alg:none tokens).
+    // (?<![A-Za-z0-9_-]) : a token can't start in the middle of a longer base64url run.
+    //   Without it, input like "eyJeyJeyJ..." made find() restart at every "eyJ" and
+    //   rescan to the end: quadratic time (128 KB took 18 s). Now the scan is linear.
+    // {n,}+ and *+ are possessive: no backtracking.
     private static final Pattern JWT_PATTERN = Pattern.compile(
-            "eyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{2,}\\.[A-Za-z0-9_-]*"
-    );
+            "(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{10,}+\\.[A-Za-z0-9_-]{2,}+\\.[A-Za-z0-9_-]*+"
+            );
 
     /**
      * Extracts all JWT-shaped strings from the given text.
