@@ -114,9 +114,10 @@ public class ProxyHttpHandler implements ProxyRequestHandler, ProxyResponseHandl
             emit(token, DetectedToken.TokenSource.REQUEST_PARAM, "URL", method, url, request);
         }
 
-        String body = request.bodyToString();
-        for (String token : detector.findTokens(body)) {
-            emit(token, DetectedToken.TokenSource.REQUEST_BODY, "Body", method, url, request);
+        if (ScanLimits.shouldScanBody(request.headerValue("Content-Type"), request.body().length())) {
+            for (String token : detector.findTokens(request.bodyToString())) {
+                emit(token, DetectedToken.TokenSource.REQUEST_BODY, "Body", method, url, request);
+            }
         }
     }
 
@@ -134,9 +135,10 @@ public class ProxyHttpHandler implements ProxyRequestHandler, ProxyResponseHandl
             }
         }
 
-        String body = response.bodyToString();
-        for (String token : detector.findTokens(body)) {
-            emit(token, DetectedToken.TokenSource.RESPONSE_BODY, "Body", method, url, initiatingRequest);
+        if (ScanLimits.shouldScanBody(response.headerValue("Content-Type"), response.body().length())) {
+            for (String token : detector.findTokens(response.bodyToString())) {
+                emit(token, DetectedToken.TokenSource.RESPONSE_BODY, "Body", method, url, initiatingRequest);
+            }
         }
 
         // A page just accepted the real token(s) this request carried: remember it,
@@ -164,7 +166,11 @@ public class ProxyHttpHandler implements ProxyRequestHandler, ProxyResponseHandl
             }
         }
         found.addAll(detector.findTokens(request.url()));
-        found.addAll(detector.findTokens(request.bodyToString()));
+        
+        if (ScanLimits.shouldScanBody(request.headerValue("Content-Type"), request.body().length())) {
+            found.addAll(detector.findTokens(request.bodyToString()));
+        }
+
         return found;
     }
 

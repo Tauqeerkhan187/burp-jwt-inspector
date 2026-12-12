@@ -19,6 +19,7 @@ dependencies {
 
     // Test depedencies and platform
     testImplementation("org.junit.jupiter:junit-jupiter:5.11.3")
+    testImplementation("net.portswigger.burp.extensions:montoya-api:2024.12")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 

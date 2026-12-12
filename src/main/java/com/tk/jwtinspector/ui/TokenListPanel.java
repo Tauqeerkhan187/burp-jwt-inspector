@@ -55,22 +55,26 @@ public class TokenListPanel extends JPanel {
         }
         updateCount();
 
-        // listen to new detections
-        store.addListener(this::onTokenEvent);
+        // listen to store changes (delivered on the EDT)
+        store.addListener(new TokenStore.Listener() {
+            @Override public void added(DetectedToken token) { model.addElement(token); updateCount(); }
+            @Override public void removed(DetectedToken token) { removeFromList(token.rawToken()); updateCount(); }
+            @Override public void cleared() { model.clear(); updateCount(); }
+        });
     }
 
-    private void onTokenEvent(DetectedToken token) {
-        if (token == null) {
-            // clear signal
-            model.clear();
-        } else {
-            model.addElement(token);
+    /** The list holds the first sighting of each token, so match on the raw token, not the record. */
+    private void removeFromList(String rawToken) {
+        for (int i = 0; i < model.size(); i++) {
+            if (model.get(i).rawToken().equals(rawToken)) {
+                model.remove(i);
+                return;
+            }
         }
-        updateCount();
     }
 
     private void updateCount() {
-        countLabel.setText(model.size() + "token" + (model.size() == 1 ? "" : "s"));
+        countLabel.setText(model.size() + " token" + (model.size() == 1 ? "" : "s"));
     }
 
     @Override

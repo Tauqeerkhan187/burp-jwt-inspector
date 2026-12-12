@@ -6,6 +6,10 @@ import java.util.List;
 
 import java.time.Duration;
 
+import java.nio.charset.StandardCharsets;
+
+import java.util.Base64;
+
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
@@ -78,4 +82,31 @@ class JWTDetectorTest {
         assertTimeoutPreemptively(Duration.ofSeconds(2), () ->
                 assertTrue(detector.findTokens(hostile).isEmpty()));
     }
+
+        /** A small structurally valid token; n makes each one distinct. */
+    private static String tokenNumber(int n) {
+        String payload = Base64.getUrlEncoder().withoutPadding()
+                .encodeToString(("{\"n\":" + n + "}").getBytes(StandardCharsets.UTF_8));
+        return "eyJhbGciOiJIUzI1NiJ9." + payload + ".c2ln";
+    }
+
+    @Test
+    void findTokens_returnsEachTokenOnce_andAtMostTheLimit() {
+        assertEquals(List.of(JWT), detector.findTokens(JWT + " " + JWT + " " + JWT));
+
+        StringBuilder text = new StringBuilder();
+        for (int i = 0; i < 100; i++) {
+            text.append(tokenNumber(i)).append(' ');
+        }
+        assertEquals(JWTDetector.MAX_TOKENS_PER_TEXT, detector.findTokens(text.toString()).size());
+    }
+
+    @Test
+    void findTokens_skipsOversizedTokens() {
+        String bigPayload = Base64.getUrlEncoder().withoutPadding().encodeToString(
+                ("{\"x\":\"" + "A".repeat(20_000) + "\"}").getBytes(StandardCharsets.UTF_8));
+        String huge = "eyJhbGciOiJIUzI1NiJ9." + bigPayload + ".c2ln";
+        assertTrue(detector.findTokens("token=" + huge).isEmpty());
+    }
+
 }

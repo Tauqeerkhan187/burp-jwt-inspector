@@ -30,6 +30,14 @@ public class JWTDetector {
             "(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{10,}+\\.[A-Za-z0-9_-]{2,}+\\.[A-Za-z0-9_-]*+"
             );
 
+    /** Longest token considered. Real JWTs are a few KB at most; bigger candidates are skipped. */
+    static final int MAX_TOKEN_LENGTH = 16 * 1024;
+
+    
+    /** Most distinct tokens returned from one piece of text. */
+    static final int MAX_TOKENS_PER_TEXT = 20;
+
+
     /**
      * Extracts all JWT-shaped strings from the given text.
      * Returns only structurally valid tokens.
@@ -37,15 +45,16 @@ public class JWTDetector {
     public java.util.List<String> findTokens(String text) {
         if (text == null || text.isEmpty()) return java.util.List.of();
 
-        java.util.List<String> results = new java.util.ArrayList<>();
+        // A set: a token repeated in the text counts once towards the limit.
+        java.util.Set<String> results = new java.util.LinkedHashSet<>();
         Matcher matcher = JWT_PATTERN.matcher(text);
-        while (matcher.find()) {
+        while (results.size() < MAX_TOKENS_PER_TEXT && matcher.find()) {
             String candidate = matcher.group();
-            if (isStructurallyValid(candidate)) {
+            if (candidate.length() <= MAX_TOKEN_LENGTH && isStructurallyValid(candidate)) {
                 results.add(candidate);
             }
         }
-        return results;
+        return java.util.List.copyOf(results);
     }
 
     /**
@@ -70,7 +79,7 @@ public class JWTDetector {
         if (value == null) return false;
         // Strip "Bearer " prefix if present
         String cleaned = value.startsWith("Bearer ") ? value.substring(7) : value;
-        return JWT_PATTERN.matcher(cleaned).matches() && isStructurallyValid(cleaned);
+        return cleaned.length() <= MAX_TOKEN_LENGTH && JWT_PATTERN.matcher(cleaned).matches() && isStructurallyValid(cleaned);
     }
 
     /**
