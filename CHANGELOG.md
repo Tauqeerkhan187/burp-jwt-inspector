@@ -1,6 +1,40 @@
 # Changelog
 
-## Unreleased
+## 1.2.0
+
+Hardened after two independent security reviews, a much stricter verification oracle, and RSA public-key recovery for servers that expose no JWKS.
+
+### New
+- **Recover the public key with sig2n.** On the algorithm-confusion tab, when the server publishes no JWKS: the tool builds the `portswigger/sig2n` command from two captured tokens signed by the same key, parses the tool's output, and tests every candidate key against the server. The first one the server accepts fills in the key field. Verified against PortSwigger's "algorithm confusion with no exposed key" lab.
+- **Key-source header check.** `jku`, `x5u`, `jwk` and `x5c` headers, which tell the server where to get its verification key, are flagged as MEDIUM findings with remediation advice.
+- **SECURITY.md**: threat model, security controls, the results of both reviews with the fixing commits, and how to report a vulnerability.
+
+### Verification oracle
+- **Negative control.** Each check sends three requests: the real token, the real token with its signature broken, and the forged token. ACCEPTED now requires the forged token to behave like the real one *and* the broken signature to be refused (401/403, a redirect or a different page). Public pages, same-size responses and server errors give INCONCLUSIVE instead of a false ACCEPTED.
+- **Replays the right page.** The oracle replays the latest GET that returned a 2xx HTML or JSON page with the token, not wherever the token was first seen (often `/login` or `/logout`). It never replays POST requests or paths that suggest a state change (logout, delete, reset, confirm...).
+- **Shows where it sends requests.** Generate previews the request Verify will replay, and every verdict names the full URL. Verdicts are shown in full on two lines instead of being cut off.
+- **Refuses meaningless checks**: if the replayed request doesn't carry the real token, or the real token would still be sent along with the forged one.
+
+### Security fixes
+Found by the reviews; details in [SECURITY.md](SECURITY.md).
+- **JWT detection runs in linear time.** A crafted 128 KB response used to stall Burp's proxy for 18 seconds; 1 MB now scans in about 40 ms.
+- **Bounded scanning and storage.** Bodies over 2 MB and binary content aren't scanned; at most 20 tokens per header or body; at most 1000 stored tokens, evicting the least recently seen with its findings, secret and baseline.
+- Closing the crack dialog stops the crack; logs show the wordlist's file name, not its full path; the sig2n dialog warns that its command contains live tokens; sig2n only pairs tokens from the same host and issuer.
+
+### Build and supply chain
+- Gradle 9.9.4 with its download pinned by SHA-256; Shadow 9.6.1; Nimbus JOSE+JWT 10.11.1; Montoya API 2026.7; JUnit 6.
+- CI actions pinned to commit SHAs with a read-only token; Dependabot keeps them and the dependencies up to date; `main` is protected.
+
+### Fixed
+- The token list read "2tokens".
+
+### Quality
+- 72 unit tests (up from 36), including timing tests against hostile input and regression tests for every finding the reviews confirmed.
+
+### Install
+Download `jwt-inspector-1.2.0.jar` from the release and check its SHA-256 against the one in the release notes. In Burp, remove the old version, then **Extensions → Installed → Add → Java** and select the JAR.
+
+## 1.1.0
 
 ### New
 - **Key-source header check.** Flags `jku`, `x5u`, `jwk` and `x5c` headers, which tell the server where to get its verification key, as MEDIUM findings with remediation advice.

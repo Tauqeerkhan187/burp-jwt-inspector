@@ -147,7 +147,9 @@ public class TokenForger {
             List<String> warnings = List.of(
                     "Succeeds when the supplied secret matches the server's HMAC key.",
                     "Typically used after cracking the secret via offline brute-force.",
-                    "Confirm the modified payload is valid JSON — invalid JSON will be rejected even with a valid signature."
+                    "Confirm the modified payload is valid JSON — invalid JSON will be rejected even with a valid signature.",
+                    "Verify replays a page of the original user. If you changed who the token is for (e.g. sub), "
+                            + "verify with the payload unchanged first, then test the new identity in Repeater (e.g. /admin)."
             );
             return ForgedToken.success(forged, ForgeAttack.CLAIM_TAMPER, warnings);
         } catch (Exception e) {
