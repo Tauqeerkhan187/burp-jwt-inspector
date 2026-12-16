@@ -16,3 +16,4 @@ Thumbs.db
 # Build outputs
 *.class
 gradle.properties
+*.zip
