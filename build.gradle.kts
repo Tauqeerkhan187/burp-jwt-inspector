@@ -15,7 +15,7 @@ dependencies {
     compileOnly("net.portswigger.burp.extensions:montoya-api:2024.12")
 
     // JWT parsing — handles malformed tokens better than jjwt
-    implementation("com.nimbusds:nimbus-jose-jwt:10.0.2")
+    implementation("com.nimbusds:nimbus-jose-jwt:10.11.1")
 
     // Test depedencies and platform
     testImplementation("org.junit.jupiter:junit-jupiter:5.11.3")
