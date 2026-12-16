@@ -32,7 +32,7 @@ public class ForgeVerifier {
     public VerificationResult verify(HttpRequest baselineRequest, HttpRequest controlRequest,
                                      HttpRequest forgedRequest) {
         try {
-            String target = baselineRequest.method() + " " + baselineRequest.path();
+            String target = baselineRequest.method() + " " + baselineRequest.url();
             HttpResponse baseline = send(baselineRequest);
             HttpResponse control = send(controlRequest);
             HttpResponse forged = send(forgedRequest);

@@ -471,8 +471,11 @@ public class ForgeDialog extends JDialog {
                 copyButton.setEnabled(true);
                 sendToRepeaterButton.setEnabled(repeaterRequest() != null);
                 verifyButton.setEnabled(true);
-                statusArea.setText("Forged successfully.");
-                statusArea.setForeground(new Color(0x1A, 0x86, 0x1A));
+                HttpRequest replay = replayRequest();
+                setStatus(replay == null
+                        ? "Forged successfully. To verify it, first open a page that needs login with the real token."
+                        : "Forged successfully. Verify will replay " + replay.method() + " " + replay.url(),
+                        new Color(0x1A, 0x86, 0x1A));
 
                 StringBuilder warnings = new StringBuilder();
                 for (String w : result.warnings()) {

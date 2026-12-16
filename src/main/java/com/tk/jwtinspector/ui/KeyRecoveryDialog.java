@@ -126,7 +126,7 @@ class KeyRecoveryDialog extends JDialog {
             setStatus(TokenSubstitution.NO_BASELINE, RED);
         } 
 		else {
-				setStatus("Candidates will be tested on " + replay.method() + " " + replay.path(), BLUE);
+				setStatus("Candidates will be tested on " + replay.method() + " " + replay.url(), BLUE);
         }
 
         JButton closeButton = new JButton("Close");

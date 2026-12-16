@@ -47,4 +47,21 @@ class BaselinePolicyTest {
         assertFalse(BaselinePolicy.isGoodBaseline("POST", 200, "text/html"));
     
     }
+
+        @Test
+    void stateChangingPaths_areNeverReplayed() {
+        // Security reviews (TK-03 / JWT-04): some apps change state with plain GETs.
+        for (String path : new String[]{"/logout", "/admin/delete?username=carlos",
+                "/account/reset-password", "/api/v1/sessions/revoke", "/newsletter/unsubscribe?id=1",
+                "/my-account/change-email?action=CONFIRM", "/user/deactivate", "/Sign-Out"}) {
+            assertFalse(BaselinePolicy.isSafeToReplay(path), path);
+        }
+    }
+
+    @Test
+    void ordinaryPages_canBeReplayed() {
+        for (String path : new String[]{"/my-account?id=wiener", "/", "/api/v1/profile", "/admin"}) {
+            assertTrue(BaselinePolicy.isSafeToReplay(path), path);
+        }
+    }
 }

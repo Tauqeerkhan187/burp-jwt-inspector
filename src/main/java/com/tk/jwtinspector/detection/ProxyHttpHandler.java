@@ -144,7 +144,7 @@ public class ProxyHttpHandler implements ProxyRequestHandler, ProxyResponseHandl
         // A page just accepted the real token(s) this request carried: remember it,
         // so Verify and key recovery replay it instead of e.g. /login or /logout.
         if (BaselinePolicy.isGoodBaseline(method, response.statusCode(),
-                response.headerValue("Content-Type"))) {
+                response.headerValue("Content-Type")) && BaselinePolicy.isSafeToReplay(initiatingRequest.path())) {
             for (String token : tokensIn(initiatingRequest)) {
                 onBaseline.accept(token, initiatingRequest);
             }
