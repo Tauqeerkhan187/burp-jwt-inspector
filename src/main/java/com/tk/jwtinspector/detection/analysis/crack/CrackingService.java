@@ -53,7 +53,7 @@ public class CrackingService {
         wordlistRef.set(entries);
         wordlistSourceRef.set(path.getFileName() + " (" + entries.size() + " entries)");
         logging.logToOutput("CrackingService: loaded " +
-                  entries.size() + " candidates from " + path);
+                  entries.size() + " candidates from " + path.getFileName());
     }
 
     public List<String> wordlist() {

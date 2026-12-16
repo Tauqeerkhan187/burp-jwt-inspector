@@ -104,8 +104,14 @@ class KeyRecoveryDialog extends JDialog {
         step1.add(new JLabel("1. Run this in a terminal (needs Docker; add sudo in front if Docker "
                 + "needs root on your machine):"), BorderLayout.NORTH);
         step1.add(commandScroll, BorderLayout.CENTER);
-        JPanel copyRow = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
-        copyRow.add(copyButton);
+        
+        // The command carries two real tokens: say so where people copy it.
+        JLabel liveTokens = new JLabel("Contains two live tokens, which end up in your shell history. "
+                + "Use a test account.");
+        liveTokens.setFont(liveTokens.getFont().deriveFont(Font.ITALIC));
+        JPanel copyRow = new JPanel(new BorderLayout(8, 0));
+        copyRow.add(liveTokens, BorderLayout.CENTER);
+        copyRow.add(copyButton, BorderLayout.EAST);
         step1.add(copyRow, BorderLayout.SOUTH);
 
         // Step 2: paste the output
@@ -120,7 +126,7 @@ class KeyRecoveryDialog extends JDialog {
 
         // The page to replay is looked up when Find is clicked, so browsing to
         // My account while this dialog is open is picked up.
-        findButton.addActionListener(e -> onFind());
+            findButton.addActionListener(e -> onFind());
         HttpRequest replay = store.replayRequestFor(token);
         if (replay == null) {
             setStatus(TokenSubstitution.NO_BASELINE, RED);

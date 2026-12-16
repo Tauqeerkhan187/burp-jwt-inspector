@@ -138,6 +138,14 @@ public class CrackDialog extends JDialog {
             statusLabel.setText("Cancelling...");
         });
         closeButton.addActionListener(e -> dispose());
+        
+        // Closing the dialog (X or Close) stops a crack that's still running, instead of
+        // leaving every CPU core busy until the wordlist runs out.
+        addWindowListener(new java.awt.event.WindowAdapter() {
+            @Override public void windowClosing(java.awt.event.WindowEvent e) { stopCracking(); }
+            @Override public void windowClosed(java.awt.event.WindowEvent e) { stopCracking(); }
+        });
+
         copyButton.addActionListener(e -> {
             String secret = secretField.getText();
             Toolkit.getDefaultToolkit().getSystemClipboard()
@@ -169,6 +177,12 @@ public class CrackDialog extends JDialog {
                     "Failed to load wordlist: " + ex.getMessage(),
                     "Load error",
                     JOptionPane.ERROR_MESSAGE);
+        }
+    }
+
+    private void stopCracking() {
+        if (activeCracker != null) {
+            activeCracker.cancel();
         }
     }
 
