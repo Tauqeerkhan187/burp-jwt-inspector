@@ -93,4 +93,26 @@ class VerdictClassifierTest {
         assertTrue(VerdictClassifier.similarSize(0, 0));
         assertFalse(VerdictClassifier.similarSize(0, 100));
     }
+
+        @Test
+    void controlServerError_isInconclusive() {
+        // ChatGPT review JWT-06: a 503 on the broken-signature request used to count as
+        // "the page checks the token", so a forged response matching the real one became ACCEPTED.
+        Observed page = new Observed(200, 10);
+        assertEquals(Verdict.INCONCLUSIVE, classify(page, new Observed(503, 0), page));
+        assertEquals(Verdict.INCONCLUSIVE, classify(page, new Observed(500, 120), page));
+        assertEquals(Verdict.INCONCLUSIVE, classify(page, new Observed(429, 40), page));
+    }
+
+    @Test
+    void controlNotFound_isInconclusive() {
+        // A 404 is not a refusal of the token either.
+        assertEquals(Verdict.INCONCLUSIVE, classify(REAL, new Observed(404, 50), new Observed(200, 3439)));
+    }
+
+    @Test
+    void forgedRefused_isStillRejected_whenControlErrored() {
+        // A clear refusal of the forged token stands on its own.
+        assertEquals(Verdict.REJECTED, classify(REAL, new Observed(503, 0), new Observed(401, 50)));
+    }
 }

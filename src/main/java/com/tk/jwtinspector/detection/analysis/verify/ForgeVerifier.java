@@ -75,16 +75,24 @@ public class ForgeVerifier {
             case ERROR -> nums;
         };
     }
-
+    
     private static String inconclusiveReason(Observed baseline, Observed control) {
         if (!VerdictClassifier.isSuccess(baseline.status())) {
             return "The real token doesn't get a normal page here, so this request can't tell good tokens "
                     + "from bad. Browse to a page that needs login, then retry";
         }
+        
         if (VerdictClassifier.looksAlike(baseline, control)) {
             return "A broken signature gets the same response as the real token, so this page doesn't "
                     + "check the token. Browse to a page that needs login, then retry";
         }
+
+        if (VerdictClassifier.controlWasRefused(baseline, control)) {
+            return "The broken-signature request got HTTP " + control.status()
+                    + ", an error rather than a refusal, so this check proves nothing. Retry in a moment";
+        }
+
         return "Couldn't decide automatically, compare the responses manually";
     }
+
 }
