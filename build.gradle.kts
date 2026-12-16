@@ -1,6 +1,6 @@
 plugins {
     id("java")
-    id("com.gradleup.shadow") version "8.3.5"
+    id("com.gradleup.shadow") version "9.6.1"
 }
 
 group = "com.tk.jwtinspector"
@@ -12,14 +12,14 @@ repositories {
 
 dependencies {
     // Burp Montoya API — provided at runtime by Burp itself, not bundled
-    compileOnly("net.portswigger.burp.extensions:montoya-api:2024.12")
+    compileOnly("net.portswigger.burp.extensions:montoya-api:2026.7")
 
     // JWT parsing — handles malformed tokens better than jjwt
     implementation("com.nimbusds:nimbus-jose-jwt:10.11.1")
 
     // Test depedencies and platform
     testImplementation("org.junit.jupiter:junit-jupiter:6.1.3")
-    testImplementation("net.portswigger.burp.extensions:montoya-api:2024.12")
+    testImplementation("net.portswigger.burp.extensions:montoya-api:2026.7")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
