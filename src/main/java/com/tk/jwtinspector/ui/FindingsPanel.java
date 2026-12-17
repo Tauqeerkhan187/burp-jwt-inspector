@@ -99,13 +99,19 @@ public class FindingsPanel extends JPanel {
      */
 
     private JPanel buildCard(Finding finding) {
-        JPanel card = new JPanel(new BorderLayout(8, 0));
+        JPanel card = new JPanel(new BorderLayout(8, 0)) {
+            @Override
+            public Dimension getMaximumSize() {
+                // Full width, but never taller than the content needs.
+                return new Dimension(Integer.MAX_VALUE, getPreferredSize().height);
+            }
+        };
         card.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createMatteBorder(0, 4, 0, 0, finding.severity().color()),
                 BorderFactory.createEmptyBorder(6, 8, 6, 8)
         ));
         card.setAlignmentX(Component.LEFT_ALIGNMENT);
-        card.setMaximumSize(new Dimension(Integer.MAX_VALUE, Integer.MAX_VALUE));
+
 
         // Severity Pill
         JLabel badge = new JLabel(" " + finding.severity().displayName().toUpperCase() + " ");

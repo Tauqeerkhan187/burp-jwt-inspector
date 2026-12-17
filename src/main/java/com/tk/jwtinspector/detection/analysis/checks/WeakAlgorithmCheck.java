@@ -57,10 +57,10 @@ public class WeakAlgorithmCheck implements VulnerabilityCheck{
                 return List.of(Finding.of(
                         Severity.MEDIUM,
                         "HMAC algorithm in use (" + name + ")",
-                        "This token uses an HMAC signing algorithm, which relies on a shared secret."
-                                          + "If the secret is weak (a dict word, a def value, or a short string),"
-                                          + "an attacker who captures a single token can perform offline brute-force"
-                                          + "to recover the secret and forge arbitrary tokens. Consider using an asymmetric"
+                        "This token uses an HMAC signing algorithm, which relies on a shared secret. "
+                                          + "If the secret is weak (a dictionary word, a default value, or a short string), "
+                                          + "an attacker who captures a single token can perform offline brute-force "
+                                          + "to recover the secret and forge arbitrary tokens. Consider using an asymmetric "
                                           + "algorithm (RS256, ES256, edDSA) for tokens that traverse trust boundaries.",
                             name
                 ));
@@ -71,8 +71,8 @@ public class WeakAlgorithmCheck implements VulnerabilityCheck{
                         Severity.MEDIUM,
                         "Unknown algorithm: " + name,
                         "The token's `alg` header specifies an algorithm not in the standard JOSE registry. "
-                                          + "This may indicate a malformed token, a custom non-standard algorithm,"
-                                          + "or an attempt to exploit a permissive JWT lib"
+                                          + "This may indicate a malformed token, a custom non-standard algorithm, "
+                                          + "or an attempt to exploit a permissive JWT library. "
                                           + "Verify the server validates the algorithm against an explicit allowlist.",
                         name
                 ));
