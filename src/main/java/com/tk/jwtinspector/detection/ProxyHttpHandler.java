@@ -1,5 +1,8 @@
 package com.tk.jwtinspector.detection;
 
+import com.tk.jwtinspector.detection.analysis.Finding;
+import com.tk.jwtinspector.detection.analysis.checks.TransportChecks;
+
 import burp.api.montoya.http.message.HttpHeader;
 import burp.api.montoya.http.message.requests.HttpRequest;
 import burp.api.montoya.logging.Logging;
@@ -17,6 +20,7 @@ import java.util.function.Consumer;
 import java.util.LinkedHashSet;
 import java.util.Set;
 import java.util.function.BiConsumer;
+import java.util.List;
 
 /**
  * Hooks Burp's proxy. On every request and response, scans for JWTs
@@ -31,15 +35,18 @@ public class ProxyHttpHandler implements ProxyRequestHandler, ProxyResponseHandl
     private final JWTDetector detector;
     private final Consumer<DetectedToken> onTokenFound;
     private final BiConsumer<String, HttpRequest> onBaseline;
+    private final BiConsumer<String, List<Finding>> onTransportFindings;
     private final Logging logging;
 
     public ProxyHttpHandler(JWTDetector detector,
                             Consumer<DetectedToken> onTokenFound,
                             BiConsumer<String, HttpRequest> onBaseline,
+                            BiConsumer<String, List<Finding>> onTransportFindings,
                             Logging logging) {
         this.detector = detector;
         this.onTokenFound = onTokenFound;
         this.onBaseline = onBaseline;
+        this.onTransportFindings = onTransportFindings;
         this.logging = logging;
     }
 
@@ -112,6 +119,7 @@ public class ProxyHttpHandler implements ProxyRequestHandler, ProxyResponseHandl
 
         for (String token : detector.findTokens(url)) {
             emit(token, DetectedToken.TokenSource.REQUEST_PARAM, "URL", method, url, request);
+            onTransportFindings.accept(token, TransportChecks.forUrl(url, token));
         }
 
         if (ScanLimits.shouldScanBody(request.headerValue("Content-Type"), request.body().length())) {
@@ -127,11 +135,15 @@ public class ProxyHttpHandler implements ProxyRequestHandler, ProxyResponseHandl
         String url = initiatingRequest.url();
 
         for (HttpHeader header : response.headers()) {
+            boolean setCookie = header.name().equalsIgnoreCase("Set-Cookie");
             for (String token : detector.findTokens(header.value())) {
                 emit(token,
                         DetectedToken.TokenSource.RESPONSE_HEADER,
                         header.name(),
                         method, url, initiatingRequest);
+                if (setCookie) {
+                    onTransportFindings.accept(token, TransportChecks.forSetCookie(header.value()));
+                }
             }
         }
 

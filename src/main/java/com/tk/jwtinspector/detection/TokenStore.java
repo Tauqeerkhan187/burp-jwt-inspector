@@ -12,6 +12,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Queue;
+import java.util.Comparator;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -96,7 +97,7 @@ public class TokenStore {
             List<Finding> findings = current.analyze(raw);
             synchronized (tokens) {
                 if (tokens.containsKey(raw)) {
-                    findingsByToken.put(raw, findings);
+                    findingsByToken.merge(raw, findings, TokenStore::mergeFindings);
                 }
             }
         }
@@ -117,6 +118,22 @@ public class TokenStore {
 
     public List<Finding> findingsFor(String rawToken) {
         return findingsByToken.getOrDefault(rawToken, List.of());
+    }
+
+    /**
+     * Adds findings about how a token travels (cookie flags, token in a URL) to the
+     * ones from its content. A finding whose title is already there is skipped.
+     */
+    
+    public void addFindings(String rawToken, List<Finding> extra) {
+        if (extra.isEmpty()) {
+            return;
+        }
+        synchronized (tokens) {
+            if (tokens.containsKey(rawToken)) {
+                findingsByToken.merge(rawToken, List.copyOf(extra), TokenStore::mergeFindings);
+            }
+        }
     }
 
     public void recordCrackedSecret(String rawToken, String secret) {
@@ -162,6 +179,20 @@ public class TokenStore {
             baselines.clear();
         }
         fire(Listener::cleared);
+    }
+
+    /** Both lists combined, one finding per title, most severe first. */
+    private static List<Finding> mergeFindings(List<Finding> first, List<Finding> second) {
+        Map<String, Finding> byTitle = new LinkedHashMap<>();
+        for (Finding f : first) {
+            byTitle.putIfAbsent(f.title(), f);
+        }
+        for (Finding f : second) {
+            byTitle.putIfAbsent(f.title(), f);
+        }
+        List<Finding> merged = new ArrayList<>(byTitle.values());
+        merged.sort(Comparator.comparing(Finding::severity).reversed());
+        return List.copyOf(merged);
     }
 
     /** Drops everything held for a token. Caller holds the tokens lock. */

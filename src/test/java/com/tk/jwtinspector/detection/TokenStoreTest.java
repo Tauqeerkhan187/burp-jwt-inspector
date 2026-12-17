@@ -1,5 +1,8 @@
 package com.tk.jwtinspector.detection;
 
+import com.tk.jwtinspector.detection.analysis.Finding;
+import com.tk.jwtinspector.detection.analysis.Severity;
+
 import burp.api.montoya.http.message.requests.HttpRequest;
 import org.junit.jupiter.api.Test;
 
@@ -7,6 +10,7 @@ import javax.swing.SwingUtilities;
 import java.lang.reflect.Proxy;
 import java.time.Instant;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -87,5 +91,23 @@ class TokenStoreTest {
 
         assertEquals(TokenStore.MAX_TOKENS + 5, added.get());
         assertEquals(5, removed.get());
+    }
+
+    @Test
+    void addFindings_mergesWithoutDuplicates_mostSevereFirst() {
+        TokenStore store = new TokenStore();
+        store.add(token("tok"));
+        List<Finding> cookie = List.of(
+                new Finding(Severity.LOW, "Token cookie without SameSite", "d", "r", "e"),
+                new Finding(Severity.MEDIUM, "Token cookie without HttpOnly", "d", "r", "e"));
+
+        store.addFindings("tok", cookie);
+        store.addFindings("tok", cookie);        // seen again: no duplicates
+        store.addFindings("unknown", cookie);    // not in the store: ignored
+
+        List<Finding> findings = store.findingsFor("tok");
+        assertEquals(2, findings.size());
+        assertEquals(Severity.MEDIUM, findings.get(0).severity());
+        assertTrue(store.findingsFor("unknown").isEmpty());
     }
 }
