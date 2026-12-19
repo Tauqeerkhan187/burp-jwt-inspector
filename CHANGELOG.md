@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.3.0 (unreleased)
+
+### New
+- **Transport checks.** Token cookies set without `HttpOnly` or `Secure` (MEDIUM) or without a `SameSite` restriction (LOW), and tokens sent in a URL (MEDIUM). The evidence shows the cookie's name and attributes, never the token.
+- **HTML report export.** *Export report…* saves a self-contained report of every token with findings, grouped by host, most severe first. Tokens are shortened and cracked secrets hidden by default; a tick box includes them, with a warning at the top of the report. Every value from the traffic is HTML-escaped and a strict Content-Security-Policy blocks scripts.
+
+### Fixed
+- Finding cards stretched to fill the panel, leaving large gaps.
+- Missing spaces in the HMAC and unknown-algorithm finding texts.
+
 ## 1.2.0
 
 Hardened after two independent security reviews, a much stricter verification oracle, and RSA public-key recovery for servers that expose no JWKS.

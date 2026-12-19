@@ -14,7 +14,7 @@ A Burp Suite extension that automates the full JWT attack chain — **detect, an
 
 - **Passively detects** JWTs in every request and response Burp proxies — Authorization headers, cookies, custom auth headers, query parameters, request and response bodies.
 
-- **Analyses** every token against seven vulnerability checks with severity-ranked findings: `alg:none`, weak algorithm, missing expiration, long lifetime, `kid` injection patterns, key-source headers (`jku`, `x5u`, `jwk`, `x5c`), missing standard claims.
+- **Analyses** every token against seven vulnerability checks with severity-ranked findings: `alg:none`, weak algorithm, missing expiration, long lifetime, `kid` injection patterns, key-source headers (`jku`, `x5u`, `jwk`, `x5c`), missing standard claims. It also checks **how each token travels**: cookies that carry it without `HttpOnly`, `Secure` or `SameSite`, and tokens sent in URLs.
 
 - **Cracks** HMAC secrets offline at over a million attempts per second against a bundled 103,793-entry wordlist of real-world leaks (Wallarm's `jwt.secrets.list` merged with framework defaults). Custom wordlists supported via the Browse button.
 
@@ -28,6 +28,8 @@ A Burp Suite extension that automates the full JWT attack chain — **detect, an
 - **Verifies** each forged token against the live server. It sends the real token, the real token with a broken signature, and the forged token, and reports **ACCEPTED** only when the forged token behaves like the real one *and* the server refuses the broken signature. Everything else is **REJECTED** or **INCONCLUSIVE** — never "HTTP 200 means success".
 
 - **Replays** forged tokens straight into Burp's Repeater with one click, substituting the forged token wherever the request carries the original.
+
+- **Exports an HTML report** of every token with findings, grouped by host and sorted by severity, with decoded claims, evidence and fixes. Tokens are shortened and cracked secrets hidden unless you tick *Include full tokens and secrets*. Every value from the traffic is HTML-escaped and the page's Content-Security-Policy allows no scripts, so a hostile token can't attack whoever opens the report.
 
 - **Stays safe against hostile targets.** Detection runs in linear time with size and count limits, memory use is bounded, and requests are only replayed when you click, only as GETs to pages that accepted the token, and never to paths like logout or delete. See [SECURITY.md](SECURITY.md) for the threat model and two independent security reviews.
 
@@ -97,6 +99,7 @@ The build uses Gradle Kotlin DSL with the Shadow plugin to produce a self-contai
 5. **Forge attack**: opens the five-tab forging dialog. On the alg-confusion tab, **Fetch key from server** fills in the public key from the server's JWKS; if there is none, **Recover key (sig2n)** walks you through recovering it from two captured tokens.
 6. **Generate**, then **Verify on server**. Generate shows which request Verify will replay; the verdict names it again with the three responses it compared.
 7. **Send to Repeater**: opens the forged request in Repeater for further manual testing.
+8. **Export report…** (above the token list): saves an HTML report of every token with findings. Leave *Include full tokens and secrets* unticked for a report you can share.
 
 ---
 
@@ -118,7 +121,7 @@ src/main/java/com/tk/jwtinspector/
     ├── TokenAnalyzer.java            Runs all checks; severity-sorted findings
     ├── checks/                       AlgNone, WeakAlgorithm, MissingExpiration,
     │                                 LongLifetime, KidInjection, KeySourceHeader,
-    │                                 MissingClaims
+    │                                 MissingClaims, Transport (cookie flags, token in URL)
     ├── crack/
     │   ├── CrackResult.java          FOUND / NOT_FOUND / CANCELLED / ERROR
     │   ├── WordlistLoader.java       Bundled and user-supplied wordlists
@@ -139,6 +142,10 @@ src/main/java/com/tk/jwtinspector/
         ├── ForgeVerifier.java        Sends the three requests through Burp
         └── VerificationResult.java   Verdict + status codes + body sizes
 
+src/main/java/com/tk/jwtinspector/report/
+├── ReportEntry.java                  One token as plain values: findings, secret, source
+└── HtmlReport.java                   Self-contained report: escaping, strict CSP, masking
+
 src/main/java/com/tk/jwtinspector/ui/
 ├── JWTInspectorTab.java              Top-level tab; split pane
 ├── TokenListPanel.java               Left list with severity badges
@@ -147,11 +154,12 @@ src/main/java/com/tk/jwtinspector/ui/
 ├── CrackDialog.java                  SwingWorker progress dialog
 ├── ForgeDialog.java                  Five-tab forge dialog: Repeater, Verify, JWKS fetch
 ├── KeyRecoveryDialog.java            sig2n walkthrough; tests each candidate key
+├── ReportExporter.java               Export button: save dialog, tick box, writes the report
 ├── TokenSubstitution.java            Swaps the forged token into a request; safety checks
 ├── StatusArea.java                   Wrapping, selectable status line
 └── WidthTrackingPanel.java           Scrollable panel so tab content never collapses
 
-src/test/java/                         72 JUnit tests (see Testing)
+src/test/java/                         88 JUnit tests (see Testing)
 
 src/main/resources/
 ├── META-INF/services/burp.api.montoya.BurpExtension
@@ -176,7 +184,7 @@ src/main/resources/
 
 - **sig2n key recovery, checked by the oracle.** Recovering an RSA public key from two signatures (the `rsa_sign2n` technique) is heavy big-number maths — a pure-Java spike took minutes per candidate — so the tool drives PortSwigger's `sig2n` Docker image instead. It picks a partner token from the same host, algorithm, `kid` and issuer, parses every candidate X.509 key from the output, and lets the oracle pick the one the server accepts, instead of guessing.
 
-- **Pure logic separated from Burp-facing code.** Decision logic lives in classes with no Burp behaviour (`TokenForger`, `JwtHeader`, `VerdictClassifier`, `JwksKeys`, `Sig2nSupport`, `BaselinePolicy`, `ScanLimits`). Burp-facing classes only do the network calls and UI. That is what makes the forging, oracle, limits and key-recovery logic unit-testable.
+- **Pure logic separated from Burp-facing code.** Decision logic lives in classes with no Burp behaviour (`TokenForger`, `JwtHeader`, `VerdictClassifier`, `JwksKeys`, `Sig2nSupport`, `BaselinePolicy`, `ScanLimits`, `TransportChecks`, `HtmlReport`). Burp-facing classes only do the network calls and UI. That is what makes the forging, oracle, limits, key-recovery and report logic unit-testable.
 
 - **JWKS key selection refuses to guess.** It uses the key whose `kid` matches the token, or the only key if there's exactly one. If several keys exist and none match, it reports an error, because a wrong key gives a forged token that always fails, and that's harder to diagnose than an error message.
 
@@ -186,14 +194,15 @@ src/main/resources/
 
 ### Testing
 
-72 JUnit tests run on every push via GitHub Actions:
+88 JUnit tests run on every push via GitHub Actions:
 
 - **Forging** (`TokenForgerTest`, 13): known-answer tests for all five attacks, every forged signature checked against the key the server would use, and the broken-signature control token.
 - **Oracle** (`VerdictClassifierTest`, 13): accepted, rejected and inconclusive cases, including public pages, same-size responses, a redirect baseline and a server error on the control — the false positives the security reviews found.
-- **Detection** (`JWTDetectorTest`, 10) and **limits** (`ScanLimitsTest`, 3; `TokenStoreTest`, 4): a timing bound on hostile input, the per-text and size limits, and store eviction with its secrets and baselines.
+- **Detection** (`JWTDetectorTest`, 10) and **limits** (`ScanLimitsTest`, 3; `TokenStoreTest`, 5): a timing bound on hostile input, the per-text and size limits, store eviction with its secrets and baselines, and transport findings merged without duplicates.
 - **Replay policy** (`BaselinePolicyTest`, 6): only 2xx HTML/JSON GETs, never state-changing paths.
 - **JWKS** (`JwksKeysTest`, 7) and **sig2n** (`Sig2nSupportTest`, 7): kid matching, JWK → PEM round trips, partner-token choice and parsing real sig2n output.
 - **Key-source headers** (`KeySourceHeaderCheckTest`, 6) and **cracking** (`SecretCrackerTest`, 3).
+- **Transport checks** (`TransportChecksTest`, 6) and **report** (`HtmlReportTest`, 6; `ReportExporterTest`, 3): cookie flags, tokens never copied into evidence, script and img payloads in `kid`, claims and URLs escaped, tokens and secrets hidden unless asked for.
 
 Run them with `./gradlew test`.
 
@@ -247,6 +256,7 @@ This is a deliberately bounded portfolio project. Known limits and roadmap items
 - **No JKU or x5u injection forging.** These point the server at a key hosted somewhere else, so they need a server you control. Tokens that carry `jku`, `x5u`, `jwk` or `x5c` are flagged as findings, but the `jku`/`x5u` attacks aren't built.
 - **Wordlist is fixed at startup.** A "Reload wordlist" button is on the roadmap; restart Burp to pick up a new bundled list. Browse-to-load works at any time.
 - **Repeater integration is heuristic.** Unusual token placements (for example base64-wrapped tokens inside a custom envelope) need manual editing in Repeater.
+- **Tokens in browser storage are out of reach.** A proxy only sees what crosses the network, so a token kept in `localStorage` or `sessionStorage` can't be checked for how it is stored, only for how it is sent.
 
 ## Tech stack
 
