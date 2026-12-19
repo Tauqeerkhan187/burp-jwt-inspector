@@ -95,5 +95,6 @@ class HtmlReportTest {
     void emptyReport_saysSo() {
         String html = HtmlReport.build(List.of(), false, NOW);
         assertTrue(html.contains("No tokens with findings."));
+        assertTrue(html.contains("Generated 2026-12-17 12:00:00 UTC"));
     }
 }

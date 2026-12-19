@@ -6,6 +6,8 @@ import com.tk.jwtinspector.detection.analysis.Severity;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Comparator;
@@ -34,6 +36,10 @@ public final class HtmlReport {
     private static final String CSP = 
             "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'";
 
+
+    private static final DateTimeFormatter STAMP =
+            DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss 'UTC'").withZone(ZoneOffset.UTC);
+
     private HtmlReport() {  }
 
     
@@ -58,7 +64,7 @@ public final class HtmlReport {
             .append("<meta name=\"referrer\" content=\"no-referrer\">\n")
             .append("<title>JWT Inspector report</title>\n<style>").append(STYLE).append("</style>\n")
             .append("</head>\n<body>\n<h1>JWT Inspector report</h1>\n")
-            .append("<p class=\"meta\">Generated ").append(escape(generatedAt.toString()))
+            .append("<p class=\"meta\">Generated ").append(escape(STAMP.format(generatedAt)))
             .append(" &middot; ").append(withFindings.size()).append(withFindings.size() == 1 ? " token" : " tokens")
             .append(" with findings</p>\n");
 

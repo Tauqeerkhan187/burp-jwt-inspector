@@ -61,7 +61,7 @@ public class WeakAlgorithmCheck implements VulnerabilityCheck{
                                           + "If the secret is weak (a dictionary word, a default value, or a short string), "
                                           + "an attacker who captures a single token can perform offline brute-force "
                                           + "to recover the secret and forge arbitrary tokens. Consider using an asymmetric "
-                                          + "algorithm (RS256, ES256, edDSA) for tokens that traverse trust boundaries.",
+                                          + "algorithm (RS256, ES256, EdDSA) for tokens that traverse trust boundaries.",
                             name
                 ));
             }

@@ -41,6 +41,12 @@ public class TokenListPanel extends JPanel {
         header.add(countLabel, BorderLayout.WEST);
 
         JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 0));
+
+        JButton exportBtn = new JButton("Export report\u2026");
+        exportBtn.setToolTipText("Save an HTML report of the tokens that have findings");
+        exportBtn.addActionListener(e -> ReportExporter.export(this, store));
+        buttons.add(exportBtn);
+
         JButton clearBtn = new JButton("Clear");
         clearBtn.addActionListener(e -> store.clear());
         buttons.add(clearBtn);
