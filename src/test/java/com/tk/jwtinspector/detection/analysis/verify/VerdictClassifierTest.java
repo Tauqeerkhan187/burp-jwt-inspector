@@ -115,4 +115,20 @@ class VerdictClassifierTest {
         // A clear refusal of the forged token stands on its own.
         assertEquals(Verdict.REJECTED, classify(REAL, new Observed(503, 0), new Observed(401, 50)));
     }
+
+        @Test
+    void forgedGetsInWhereRealTokenIsRefused_isAccepted() {
+        // /admin tested with a user's token, forged with sub=administrator.
+        Observed denied = new Observed(401, 2600);
+        assertEquals(Verdict.ACCEPTED, classify(denied, denied, new Observed(200, 3100)));
+        assertEquals(Verdict.ACCEPTED, classify(new Observed(302, 0), new Observed(302, 0), new Observed(200, 3100)));
+    }
+
+    @Test
+    void realAndForgedBothRefused_isInconclusive() {
+        Observed denied = new Observed(401, 2600);
+        assertEquals(Verdict.INCONCLUSIVE, classify(denied, denied, new Observed(401, 2600)));
+        // A broken signature that gets in proves nothing about the forged one.
+        assertEquals(Verdict.INCONCLUSIVE, classify(denied, new Observed(200, 3100), new Observed(200, 3100)));
+    }
 }

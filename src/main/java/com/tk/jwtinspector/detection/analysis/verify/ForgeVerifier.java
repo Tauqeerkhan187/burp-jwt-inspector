@@ -69,22 +69,33 @@ public class ForgeVerifier {
                 target, b.status(), b.length(), c.status(), c.length(), f.status(), f.length());
 
         return switch (v) {
-            case ACCEPTED -> "Server treated the forged token like the real one and refused a broken signature.\n" + nums;
+            case ACCEPTED -> acceptedReason(b) + "\n" + nums;
             case REJECTED -> "Server refused the forged token.\n" + nums;
             case INCONCLUSIVE -> inconclusiveReason(b, c) + ".\n" + nums;
             case ERROR -> nums;
         };
     }
+
+    private static String acceptedReason(Observed baseline) {
+        if (VerdictClassifier.isSuccess(baseline.status())) {
+            return "Server treated the forged token like the real one and refused a broken signature.";
+        }
+        return "The forged token opened a page the real token is refused, and a broken signature was "
+                + "refused too: the server accepted the forged token and the identity in it.";
+
+    }
     
     private static String inconclusiveReason(Observed baseline, Observed control) {
         if (!VerdictClassifier.isSuccess(baseline.status())) {
-            return "The real token doesn't get a normal page here, so this request can't tell good tokens "
-                    + "from bad. Browse to a page that needs login, then retry";
+            return "The real token doesn't get a normal page here, and the forged token didn't get in "
+                    + "either, so this page can't tell good tokens from bad. Change the page to replay: one "
+                    + "the real token can open, or one only the forged identity should open (e.g. /admin)";
+
         }
         
         if (VerdictClassifier.looksAlike(baseline, control)) {
             return "A broken signature gets the same response as the real token, so this page doesn't "
-                    + "check the token. Browse to a page that needs login, then retry";
+                    + "check the token. Change the page to replay to one that needs login, then retry";
         }
 
         if (VerdictClassifier.controlWasRefused(baseline, control)) {

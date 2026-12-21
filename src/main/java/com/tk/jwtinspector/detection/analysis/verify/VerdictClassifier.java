@@ -26,8 +26,13 @@ final class VerdictClassifier {
     static Verdict classify(Observed baseline, Observed control, Observed forged) {
         
         // 1. The real token must get a normal page here, or this request can't tell anything.
-        
-        if (!isSuccess(baseline.status())) return Verdict.INCONCLUSIVE;
+        //    One exception: a page the real token is refused (e.g. /admin as an ordinary user)
+        //    that the forged token opens, while the broken signature is refused too. Then the
+        //    server accepted the forged token and the identity in it.
+
+        if (!isSuccess(baseline.status())) {
+            return gotInWhereRealTokenCant(baseline, control, forged) ? Verdict.ACCEPTED : Verdict.INCONCLUSIVE;
+        }
         
         // 2. Clear refusals of the forged token: auth error or bounced to login.
         
@@ -58,6 +63,12 @@ final class VerdictClassifier {
     static boolean controlWasRefused(Observed baseline, Observed control) {
         if(isRefusal(control.status())) return true;
         return isSuccess(control.status()) && !looksAlike(baseline, control);
+    }
+
+    /** The real token and the broken signature are refused here, but the forged token gets in */
+    static boolean gotInWhereRealTokenCant(Observed baseline, Observed control, Observed forged) {
+        return isRefusal(baseline.status()) && isRefusal(control.status()) && isSuccess(forged.status());
+
     }
 
 

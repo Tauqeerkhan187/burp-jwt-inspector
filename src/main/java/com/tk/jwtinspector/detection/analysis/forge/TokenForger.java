@@ -149,7 +149,7 @@ public class TokenForger {
                     "Typically used after cracking the secret via offline brute-force.",
                     "Confirm the modified payload is valid JSON — invalid JSON will be rejected even with a valid signature.",
                     "Verify replays a page of the original user. If you changed who the token is for (e.g. sub), "
-                            + "verify with the payload unchanged first, then test the new identity in Repeater (e.g. /admin)."
+                            + "change the page to replay to one only the new identity can open (e.g. /admin)."
             );
             return ForgedToken.success(forged, ForgeAttack.CLAIM_TAMPER, warnings);
         } catch (Exception e) {

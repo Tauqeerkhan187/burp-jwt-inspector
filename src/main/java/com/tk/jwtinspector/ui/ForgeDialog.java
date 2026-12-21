@@ -8,6 +8,7 @@ import com.nimbusds.jose.util.Base64URL;
 import com.nimbusds.jose.JOSEException;
 import com.nimbusds.jose.jwk.RSAKey;
 import com.tk.jwtinspector.detection.DetectedToken;
+import com.tk.jwtinspector.detection.ReplayPath;
 import com.tk.jwtinspector.detection.TokenStore;
 import com.tk.jwtinspector.detection.analysis.forge.ForgeAttack;
 import com.tk.jwtinspector.detection.analysis.forge.ForgedToken;
@@ -18,6 +19,7 @@ import com.tk.jwtinspector.detection.analysis.jwks.JwksFetcher;
 import com.tk.jwtinspector.detection.analysis.jwks.JwksKeys;
 
 import javax.swing.BorderFactory;
+import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.JButton;
 import javax.swing.JDialog;
@@ -62,6 +64,8 @@ public class ForgeDialog extends JDialog {
     private final TokenStore store;
     private final TokenForger forger = new TokenForger();
     private final MontoyaApi api;
+    private final JTextField replayPathField = new JTextField(30);
+
 
     public ForgeDialog(Window parent, DetectedToken token, TokenStore store, MontoyaApi api) {
         super(parent, "Forge attack token", ModalityType.APPLICATION_MODAL);
@@ -72,16 +76,30 @@ public class ForgeDialog extends JDialog {
         setLocationRelativeTo(parent);
     }
 
-    /** Request to replay for this token: the latest page that accepted it, else its first sighting if that was a GET. */
+    /** Request to replay for this token: the latest page that accepted it, with the path from
+     *  the "Page to replay" field. Null if no page has accepted it yet. Check replayProblem() first. */
     private HttpRequest replayRequest() {
-        return store.replayRequestFor(token);
+        HttpRequest baseline = store.replayRequestFor(token);
+        if (baseline == null) {
+            return null;
+        }
+        String path = replayPathField.getText().trim();
+        return path.isEmpty() || path.equals(baseline.path()) ? baseline : baseline.withPath(path);
+    }
 
+    /** Why the chosen page can't be replayed, or null if it can. */
+    private String replayProblem() {
+        if (store.replayRequestFor(token) == null) {
+            return TokenSubstitution.NO_BASELINE;
+        }
+        String path = replayPathField.getText().trim();
+        return path.isEmpty() ? null : ReplayPath.problemWith(path);
     }
 
     /** Request to open in Repeater: the replay request, else the first sighting even if it's
      *  a POST. In Repeater you send it yourself, so nothing is replayed automatically. */
     private HttpRequest repeaterRequest() {
-        HttpRequest replay = replayRequest();
+        HttpRequest replay = replayProblem() == null ? replayRequest() : null;
         return replay != null ? replay : token.originalRequest();
     }
 
@@ -95,6 +113,33 @@ public class ForgeDialog extends JDialog {
         title.setFont(title.getFont().deriveFont(Font.BOLD));
         title.setAlignmentX(Component.LEFT_ALIGNMENT);
         header.add(title);
+
+        HttpRequest baseline = store.replayRequestFor(token);
+        replayPathField.setText(baseline != null ? baseline.path() : "");
+        replayPathField.setToolTipText("Path and query on the same site. Verify and Send to Repeater use it.");
+
+        JButton resetPath = new JButton("Reset");
+        resetPath.setToolTipText("Back to the latest page that accepted the real token");
+        resetPath.addActionListener(e -> {
+            HttpRequest latest = store.replayRequestFor(token);
+            replayPathField.setText(latest != null ? latest.path() : "");
+        });
+
+        JPanel replayRow = new JPanel(new BorderLayout(6, 0));
+        replayRow.setAlignmentX(Component.LEFT_ALIGNMENT);
+        replayRow.add(new JLabel("Page to replay:"), BorderLayout.WEST);
+        replayRow.add(replayPathField, BorderLayout.CENTER);
+        replayRow.add(resetPath, BorderLayout.EAST);
+        replayRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, replayRow.getPreferredSize().height));
+
+        JLabel replayHint = new JLabel("Changed who the token is for? Replay a page only that identity can open, e.g. /admin.");
+        replayHint.setForeground(Color.GRAY);
+        replayHint.setAlignmentX(Component.LEFT_ALIGNMENT);
+
+        header.add(Box.createVerticalStrut(8));
+        header.add(replayRow);
+        header.add(Box.createVerticalStrut(2));
+        header.add(replayHint);
         root.add(header, BorderLayout.NORTH);
 
         JTabbedPane tabs = new JTabbedPane();
@@ -471,11 +516,11 @@ public class ForgeDialog extends JDialog {
                 copyButton.setEnabled(true);
                 sendToRepeaterButton.setEnabled(repeaterRequest() != null);
                 verifyButton.setEnabled(true);
-                HttpRequest replay = replayRequest();
-                setStatus(replay == null
-                        ? "Forged successfully. To verify it, first open a page that needs login with the real token."
-                        : "Forged successfully. Verify will replay " + replay.method() + " " + replay.url(),
-                        new Color(0x1A, 0x86, 0x1A));
+                String replayProblem = replayProblem();
+                setStatus(replayProblem == null
+                        ? "Forged successfully. Verify will replay GET " + replayRequest().url()
+                        : "Forged successfully. " + replayProblem,
+                        replayProblem == null ? new Color(0x1A, 0x86, 0x1A) : new Color(0xC0, 0x60, 0x10));
 
                 StringBuilder warnings = new StringBuilder();
                 for (String w : result.warnings()) {
@@ -531,11 +576,12 @@ public class ForgeDialog extends JDialog {
         }
 
         private void onVerify() {
-            HttpRequest original = replayRequest();
-            if (original == null) {
-                setStatus(TokenSubstitution.NO_BASELINE, new Color(0xC0, 0x10, 0x10));
+            String replayProblem = replayProblem();
+            if (replayProblem != null) {
+                setStatus(replayProblem, new Color(0xC0, 0x10, 0x10));
                 return;
             }
+            HttpRequest original = replayRequest();
             String forged = outputArea.getText();
             if (forged.isEmpty()) {
                 setStatus("Generate a token first.", new Color(0xC0, 0x10, 0x10));
