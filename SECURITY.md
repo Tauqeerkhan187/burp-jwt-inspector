@@ -18,7 +18,8 @@ reproduction. You'll get a reply within a week.
 
 | Version | Supported |
 |---|---|
-| 1.2.x | ✅ |
+| 1.3.x | ✅ |
+| 1.2.x | ❌ Update to 1.3 |
 | < 1.2 | ❌ Contains the issues listed under "Independent reviews" |
 
 ## Threat model
@@ -46,21 +47,33 @@ reproduction. You'll get a reply within a week.
   replayed. Never POST/PUT/DELETE, never the login or logout that issued a token,
   and never paths that suggest a state change (logout, delete, reset, revoke,
   confirm, unsubscribe...).
+- You can choose the page to replay (e.g. `/admin` after changing `sub`). Only the
+  path changes: method, host and headers stay those of a request that accepted the
+  real token. The path must start with a single `/`, may not contain spaces or
+  control characters (no request-line or header injection), and gets the same deny
+  list as recorded pages.
 - The target is shown before sending ("Verify will replay GET https://...") and in
   every verdict.
 - Each verification sends three requests: the real token, the real token with a
   broken signature (negative control), and the forged token. ACCEPTED requires the
   forged token to behave like the real one *and* the broken signature to be
   refused (401/403, a redirect or a different page). Errors such as 5xx or 429
-  give INCONCLUSIVE, never ACCEPTED.
+  give INCONCLUSIVE, never ACCEPTED. On a page the real token is refused, the
+  forged token counts as ACCEPTED only if it gets in while the broken signature is
+  refused too.
 - Verification refuses to run if the replayed request doesn't carry the real
   token, or if the real token would still be sent alongside the forged one.
 - `jku` and `x5u` headers are reported, never fetched. JWKS is only fetched from
   fixed `/.well-known` paths on the captured host, and only when you click Fetch.
 
 **Your data**
-- Nothing is written to disk or to Burp's project file by the extension; tokens
-  and cracked secrets live in memory only. Logs contain no tokens or secrets.
+- Nothing is written to disk or to Burp's project file by the extension, except a
+  report you export yourself; tokens and cracked secrets live in memory only. Logs
+  contain no tokens or secrets.
+- Exported reports shorten tokens and hide cracked secrets unless you tick
+  *Include full tokens and secrets*. Every value from the traffic is HTML-escaped,
+  and the page's Content-Security-Policy (`default-src 'none'`) allows no scripts
+  or outside requests, so a hostile token can't attack whoever opens the report.
 - Tokens only ever contain base64url characters and dots, so the generated sig2n
   command can't carry shell metacharacters from a hostile token.
 

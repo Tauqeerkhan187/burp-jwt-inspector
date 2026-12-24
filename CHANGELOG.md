@@ -1,12 +1,19 @@
 # Changelog
 
-## 1.3.0 (unreleased)
+## 1.3.0
+
+Checks how tokens travel, exports an HTML report, and lets Verify test a token forged for another user.
 
 ### New
+- **Choose the page to replay.** A *Page to replay* field in the forge dialog, pre-filled with the recorded page. Verify and Send to Repeater use it, and Reset restores it. Only the path changes; other sites, spaces, control characters and state-changing paths are refused.
 - **Transport checks.** Token cookies set without `HttpOnly` or `Secure` (MEDIUM) or without a `SameSite` restriction (LOW), and tokens sent in a URL (MEDIUM). The evidence shows the cookie's name and attributes, never the token.
 - **HTML report export.** *Export report…* saves a self-contained report of every token with findings, grouped by host, most severe first. Tokens are shortened and cracked secrets hidden by default; a tick box includes them, with a warning at the top of the report. Every value from the traffic is HTML-escaped and a strict Content-Security-Policy blocks scripts.
 
+### Changed
+- **Oracle:** when the real token and the broken signature are both refused but the forged token gets in, the verdict is ACCEPTED: the server accepted the forged identity. Before, any page the real token was refused gave INCONCLUSIVE.
+
 ### Fixed
+- A token forged with `sub=administrator` was REJECTED on `/my-account?id=wiener`, a page only the original user can open, although the server accepted it. Verify it on `/admin` instead.
 - Finding cards stretched to fill the panel, leaving large gaps.
 - Missing spaces in the HMAC and unknown-algorithm finding texts.
 
