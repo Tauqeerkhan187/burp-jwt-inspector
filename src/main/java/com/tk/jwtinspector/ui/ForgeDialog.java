@@ -588,6 +588,13 @@ public class ForgeDialog extends JDialog {
                 return;
             }
 
+            if (forged.equals(token.rawToken())) {
+                setStatus("The forged token is identical to the real one: same claims, signed with the "
+                        + "real key. Change a claim (e.g. exp by one second) to test the server.",
+                        new Color(0xC0, 0x10, 0x10));
+                return;
+            }
+
             HttpRequest attackRequest = replaceTokenInRequest(original, forged);
             HttpRequest controlRequest = replaceTokenInRequest(original,
                     TokenForger.withBrokenSignature(token.rawToken()));

@@ -1,6 +1,8 @@
 package com.tk.jwtinspector.detection.analysis.verify;
 
 import com.tk.jwtinspector.detection.analysis.verify.VerificationResult.Verdict;
+import java.util.HashSet;
+import java.util.Set;
 
 /**
  * Author: TK
@@ -15,11 +17,24 @@ import com.tk.jwtinspector.detection.analysis.verify.VerificationResult.Verdict;
 
 final class VerdictClassifier {
 
-    // Bodies whose sizes differ by less than this fraction count as "about the same".
-    static final double LENGTH_TOLERANCE = 0.05;
+    // Content comparison, used when the broken signature gets a normal (2xx) page:
+    // the words only the real token's page has ("markers": the username, "log out")
+    // say what being logged in looks like here.
+    
+    static final double LENGTH_TOLERANCE = 0.05; // Bodies whose sizes differ by less than this fraction count as "about the same".
+    static final int MIN_DIFFERENT_WORDS = 1;   // e.g. only the username in a "My account" link
+    static final double LIKE_REAL = 0.7;        // forged page has at least this share of the markers
+    static final double LIKE_BROKEN = 0.3;      // ... or at most this share
 
-    /** The parts of a response the oracle compares. */
-    record Observed(int status, int length) { }
+
+    /** The parts of a response the oracle compares. words is null when the body's
+     * words aren't known; then only the status and size are compared.
+     */
+    record Observed(int status, int length, Set<String> words) { 
+        Observed (int status, int length) {
+            this(status, length, null);
+        }
+    }
 
     private VerdictClassifier() { }
 
@@ -44,15 +59,66 @@ final class VerdictClassifier {
 
         if (!controlWasRefused(baseline, control)) return Verdict.INCONCLUSIVE;
 
-        // 4. Forged behaves like the real token, and unlike the broken one.
+        // 4. With a logged-out page to compare against, the words decide: the forged page
+        //    must show what only the real token's page shows, and little of what only the
+        //    broken one's shows.
+        
+        if (canCompareWords(baseline, control, forged)) {
+            double realShare = share(onlyIn(baseline, control), forged);
+            double brokenShare = share(onlyIn(control, baseline), forged);
+            if (forged.status() == baseline.status() && realShare >= LIKE_REAL && brokenShare <= LIKE_BROKEN) {
+                return Verdict.ACCEPTED;
+            }
+            
+            // Rejected only if the forged page is the logged-out one: it lacks what the real page
+            // shows AND has nothing the logged-out page lacks. A page with new words (e.g.
+            // "administrator" in place of "wiener") may be a logged-in page for another identity.
+
+            if (realShare <= LIKE_BROKEN && onlyIn(forged, control).isEmpty()) return Verdict.REJECTED;
+            return Verdict.INCONCLUSIVE;
+        }
+
+        // 5. Otherwise status and size: forged behaves like the real token, and unlike the broken one.
         
         if (looksAlike(baseline, forged)) return Verdict.ACCEPTED;
 
-        // 5. Forged behaves like the broken one.
+        // 6. Forged behaves like the broken one.
         
         if (looksAlike(control, forged)) return Verdict.REJECTED;
 
         return Verdict.INCONCLUSIVE;
+    }
+
+    /**
+     * All three pages have known words, and the broken signature and the forged token both
+     * got a normal page. A forged token that causes a server error isn't compared by words:
+     * an error isn't a refusal (and after a kid injection, it may be the finding).
+     */
+
+    static boolean canCompareWords(Observed baseline, Observed control, Observed forged) {
+        return baseline.words() != null && control.words() != null && forged.words() != null
+                && isSuccess(control.status()) && isSuccess(forged.status());
+    }
+
+    /** Words on page a that page b doesn't have. */
+    static Set<String> onlyIn(Observed a, Observed b) {
+        Set<String> only = new HashSet<>(a.words());
+        only.removeAll(b.words());
+        return only;
+    }
+
+    /** Share of these words that the page has; 0 when there are none to look for. */
+    static double share(Set<String> words, Observed page) {
+        if (words.isEmpty()) {
+            return 0;
+        }
+        int found = 0;
+        for (String w : words) {
+            if (page.words().contains(w)) {
+                found++;
+            }
+        }
+        return (double) found / words.size();
     }
 
     /**
@@ -62,7 +128,12 @@ final class VerdictClassifier {
 
     static boolean controlWasRefused(Observed baseline, Observed control) {
         if(isRefusal(control.status())) return true;
-        return isSuccess(control.status()) && !looksAlike(baseline, control);
+        if (!isSuccess(control.status())) return false;
+        if (baseline.words() != null && control.words() != null) {
+            // Same-size pages can still say different things (logged in vs. logged out).
+            return onlyIn(baseline, control).size() + onlyIn(control, baseline).size() >= MIN_DIFFERENT_WORDS;
+        }
+        return !looksAlike(baseline, control);
     }
 
     /** The real token and the broken signature are refused here, but the forged token gets in */

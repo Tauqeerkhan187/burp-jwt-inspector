@@ -1,0 +1,52 @@
+package com.tk.jwtinspector.detection.analysis.verify;
+
+import org.junit.jupiter.api.Test;
+
+import java.nio.charset.StandardCharsets;
+import java.util.Set;
+import static org.junit.jupiter.api.Assertions.*;
+
+/**
+ * Author: TK
+ * Date: 25-12-2026
+ * Purpose: Tests for the words a page is compared by: values that change on every
+ * request are left out, so two renders of the same page match, and the size of
+ * what's read is bounded.
+ */
+
+class PageWordsTest {
+
+    @Test
+    void htmlIsSplitIntoLowercaseWords() {
+        // "a" is left out too: one-letter words say nothing about the page.
+        assertEquals(Set.of("href", "logout", "log", "out"), PageWords.of("<a href=\"/logout\">Log out</a>"));
+    }
+
+    @Test
+    void numbersAndRandomValues_areLeftOut_usernamesKept() {
+        Set<String> words = PageWords.of("csrf Xb3kVQ2mFfJtH8yq7oP1z9 count 42 2026-12-25 wiener carlos99");
+        assertEquals(Set.of("csrf", "count", "wiener", "carlos99"), words);
+    }
+
+    @Test
+    void twoRendersOfTheSamePage_match() {
+        String page = "<input name=csrf value=%s><p>Your username is: wiener</p><p>Served at %d</p>";
+        assertEquals(PageWords.of(String.format(page, "Xb3kVQ2mFfJtH8yq7oP1z9", 1766600000)),
+                PageWords.of(String.format(page, "Qa9TT1mZpL0vR4wE8kD2cY", 1766600123)));
+    }
+
+    @Test
+    void readingIsBounded() {
+        StringBuilder huge = new StringBuilder();
+        for (int i = 0; i < 20_000; i++) {
+            huge.append("w").append((char) ('a' + i % 26)).append((char) ('a' + i / 26 % 26))
+                    .append((char) ('a' + i / 676 % 26)).append(' ');
+        }
+        assertTrue(PageWords.of(huge.toString()).size() <= PageWords.MAX_WORDS);
+        byte[] big = new byte[PageWords.MAX_BYTES + 100];
+        java.util.Arrays.fill(big, (byte) ' ');
+        byte[] tail = " lateword".getBytes(StandardCharsets.UTF_8);
+        System.arraycopy(tail, 0, big, big.length - tail.length, tail.length);
+        assertFalse(PageWords.of(big).contains("lateword"), "words past MAX_BYTES are not read");
+    }
+}

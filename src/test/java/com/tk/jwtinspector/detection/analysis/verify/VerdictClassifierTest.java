@@ -131,4 +131,69 @@ class VerdictClassifierTest {
         // A broken signature that gets in proves nothing about the forged one.
         assertEquals(Verdict.INCONCLUSIVE, classify(denied, new Observed(200, 3100), new Observed(200, 3100)));
     }
+
+
+    // Content comparison: a logged-in and a logged-out page of the same size.
+
+    private static Observed page(int status, String html) {
+        return new Observed(status, 3000, PageWords.of(html));
+    }
+
+    private static final String LOGGED_IN =
+            "<a href=/>Home</a> <a href=/my-account>My account</a> <a href=/logout>Log out</a>"
+            + "<p>Your username is: wiener</p><input name=csrf value=Xb3kVQ2mFfJtH8yq7oP1z9>";
+    private static final String LOGGED_OUT =
+            "<a href=/>Home</a> <a href=/my-account>My account</a>"
+            + "<p>Please log in to see this page</p><input name=csrf value=Qa9TT1mZpL0vR4wE8kD2cY>";
+
+    @Test
+    void sameSizeLoggedOutPage_forgedLoggedIn_isAccepted() {
+        // By size alone, the broken signature's page looks like the real one: INCONCLUSIVE.
+        assertEquals(Verdict.ACCEPTED, classify(page(200, LOGGED_IN), page(200, LOGGED_OUT),
+                page(200, LOGGED_IN.replace("Xb3kVQ2mFfJtH8yq7oP1z9", "Zz7Lp0QwErTy5UiOp3AsDf"))));
+    }
+
+    @Test
+    void sameSizeLoggedOutPage_forgedLoggedOut_isRejected() {
+        assertEquals(Verdict.REJECTED, classify(page(200, LOGGED_IN), page(200, LOGGED_OUT), page(200, LOGGED_OUT)));
+    }
+
+    @Test
+    void forgedSameSizeErrorPage_isNotAccepted() {
+        // Same status and size as the real page, but none of what makes it the real page. Its new
+        // words could also be another user's page, so it's left to the tester, not guessed.
+        assertEquals(Verdict.INCONCLUSIVE, classify(page(200, LOGGED_IN), page(200, LOGGED_OUT),
+                page(200, "<p>Invalid token. Something went wrong, please try again</p>")));
+    }
+
+    // The lab's home page: logged in and out differ only by the username in the account link.
+    private static final String HOME = "<a id=nav href=/>Home</a> <a href=/my-account%s>My account</a><p>Products</p>";
+
+    @Test
+    void oneWordDifference_sameUser_isAccepted_wrongKey_isRejected() {
+        Observed in = page(200, String.format(HOME, "?id=wiener"));
+        Observed out = page(200, String.format(HOME, ""));
+        assertEquals(Verdict.ACCEPTED, classify(in, out, page(200, String.format(HOME, "?id=wiener"))));
+        assertEquals(Verdict.REJECTED, classify(in, out, page(200, String.format(HOME, ""))));
+    }
+
+    @Test
+    void otherIdentitysPage_isNotRejected() {
+        // Forged sub=administrator: "wiener" is missing, but "administrator" is new.
+        Observed in = page(200, String.format(HOME, "?id=wiener"));
+        Observed out = page(200, String.format(HOME, ""));
+        assertEquals(Verdict.INCONCLUSIVE, classify(in, out, page(200, String.format(HOME, "?id=administrator"))));
+    }
+
+    @Test
+    void pagesThatSayTheSame_areInconclusive() {
+        // A public page: the broken signature gets the same words, so the page doesn't check the token.
+        assertEquals(Verdict.INCONCLUSIVE, classify(page(200, LOGGED_IN), page(200, LOGGED_IN), page(200, LOGGED_IN)));
+    }
+
+    @Test
+    void forgedServerError_isNotJudgedByWords() {
+        assertEquals(Verdict.INCONCLUSIVE, classify(page(200, LOGGED_IN), page(200, LOGGED_OUT),
+                page(500, "<p>Internal Server Error</p>")));
+    }
 }

@@ -5,7 +5,10 @@ import burp.api.montoya.http.message.requests.HttpRequest;
 import burp.api.montoya.http.message.responses.HttpResponse;
 import com.tk.jwtinspector.detection.analysis.verify.VerdictClassifier.Observed;
 
+import java.util.Comparator;
 import java.util.Locale;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import static com.tk.jwtinspector.detection.analysis.verify.VerificationResult.Verdict;
 
@@ -59,8 +62,9 @@ public class ForgeVerifier {
         return api.http().sendRequest(request).response();
     }
 
-    private static Observed observe(HttpResponse response) {
-        return new Observed(response.statusCode(), response.body().length());
+        private static Observed observe(HttpResponse response) {
+        return new Observed(response.statusCode(), response.body().length(),
+                PageWords.of(response.body().getBytes()));
     }
 
     private static String describe(Verdict v, String target, Observed b, Observed c, Observed f) {
@@ -69,9 +73,9 @@ public class ForgeVerifier {
                 target, b.status(), b.length(), c.status(), c.length(), f.status(), f.length());
 
         return switch (v) {
-            case ACCEPTED -> acceptedReason(b) + "\n" + nums;
-            case REJECTED -> "Server refused the forged token.\n" + nums;
-            case INCONCLUSIVE -> inconclusiveReason(b, c) + ".\n" + nums;
+            case ACCEPTED -> acceptedReason(b) + contentNote(b, c, f) + "\n" + nums;
+            case REJECTED -> "Server refused the forged token." + contentNote(b, c, f) + "\n" + nums;
+            case INCONCLUSIVE -> inconclusiveReason(b, c, f) + ".\n" + nums;
             case ERROR -> nums;
         };
     }
@@ -82,28 +86,61 @@ public class ForgeVerifier {
         }
         return "The forged token opened a page the real token is refused, and a broken signature was "
                 + "refused too: the server accepted the forged token and the identity in it.";
-
     }
-    
-    private static String inconclusiveReason(Observed baseline, Observed control) {
+
+    private static String inconclusiveReason(Observed baseline, Observed control, Observed forged) {
         if (!VerdictClassifier.isSuccess(baseline.status())) {
             return "The real token doesn't get a normal page here, and the forged token didn't get in "
                     + "either, so this page can't tell good tokens from bad. Change the page to replay: one "
                     + "the real token can open, or one only the forged identity should open (e.g. /admin)";
-
         }
-        
-        if (VerdictClassifier.looksAlike(baseline, control)) {
-            return "A broken signature gets the same response as the real token, so this page doesn't "
-                    + "check the token. Change the page to replay to one that needs login, then retry";
-        }
-
-        if (VerdictClassifier.controlWasRefused(baseline, control)) {
+        if (!VerdictClassifier.controlWasRefused(baseline, control)) {
+            if (VerdictClassifier.isSuccess(control.status())) {
+                return "A broken signature gets the same page as the real token, so this page doesn't "
+                        + "check the token. Change the page to replay to one that needs login, then retry";
+            }
             return "The broken-signature request got HTTP " + control.status()
                     + ", an error rather than a refusal, so this check proves nothing. Retry in a moment";
+        }
+        if (VerdictClassifier.canCompareWords(baseline, control, forged)) {
+            Set<String> newWords = VerdictClassifier.onlyIn(forged, control);
+            newWords.removeAll(baseline.words());
+            String extra = newWords.isEmpty() ? "" : ", but also words neither other page has (e.g. "
+                    + examples(newWords) + "): maybe a logged-in page for another identity, maybe an error page";
+            return "The forged page has only " + markerCount(baseline, control, forged) + extra
+                    + ". Compare the responses in Repeater";
         }
 
         return "Couldn't decide automatically, compare the responses manually";
     }
 
+    /** For verdicts decided by content, which words decided. Empty when sizes decided. */
+    
+    private static String contentNote(Observed b, Observed c, Observed f) {
+        if (!VerdictClassifier.canCompareWords(b, c, f)) {
+            return "";
+        }
+        return "\nBy content: the forged page has " + markerCount(b, c, f) + ".";
+    }
+
+    /**
+     * How many of the words only the real token's page has are on the forged page, with the
+     * longest of them as examples: "username" or "wiener" says more than "is".
+     */
+    
+    private static String markerCount(Observed b, Observed c, Observed f) {
+        Set<String> markers = VerdictClassifier.onlyIn(b, c);
+        long found = markers.stream().filter(f.words()::contains).count();
+        return String.format(Locale.ROOT,
+                "%d of the %d words only the real token's page has (e.g. %s)", found, markers.size(), examples(markers));
+    }
+
+    /** The three longest words, as examples. */
+    
+    private static String examples(Set<String> words) {
+        return words.stream()
+                .sorted(Comparator.comparingInt(String::length).reversed().thenComparing(Comparator.naturalOrder()))
+                .limit(3)
+                .collect(Collectors.joining(", "));
+    }
 }
