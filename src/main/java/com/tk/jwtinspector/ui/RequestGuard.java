@@ -40,11 +40,7 @@ final class RequestGuard {
             }
             
             case OVER_BUDGET -> {
-                JOptionPane.showMessageDialog(parent,
-                        what + " needs " + plural(requests) + " to " + host + ", but only "
-                                + budget.remaining(host) + " of the " + budget.limit()
-                                + " allowed per host are left. Clear the token list to reset the budget.",
-                        "Requests budget used up", JOptionPane.WARNING_MESSAGE);
+                explainOverBudget(parent, budget, host, requests, what);
                 return false;
             }
 
@@ -72,6 +68,27 @@ final class RequestGuard {
     /** ask(), then takes the requests from the budget: for callers that send them all at once. */
     static boolean allow(Component parent, RequestBudget budget, String host, int requests, String what) {
         return ask(parent, budget, host, requests, what) && budget.tryTake(host, requests);
+    }
+
+    /**
+     * Takes the requests from the budget without asking: for requests that carry no
+     * token (fetching a public JWKS). Says so if the budget has no room.
+     */
+    static boolean take(Component parent, RequestBudget budget, String host, int requests, String what) {
+        if (budget.tryTake(host, requests)) {
+            return true;
+        }
+        explainOverBudget(parent, budget, host, requests, what);
+        return false;
+    }
+
+    private static void explainOverBudget(Component parent, RequestBudget budget, String host,
+                                          int requests, String what) {
+        JOptionPane.showMessageDialog(parent,
+                what + " needs " + plural(requests) + " to " + host + ", but only "
+                        + budget.remaining(host) + " of the " + budget.limit()
+                        + " allowed per host are left. Clear the token list to reset the budget.",
+                "Request budget used up", JOptionPane.WARNING_MESSAGE);
     }
 
     static String plural(int requests) {

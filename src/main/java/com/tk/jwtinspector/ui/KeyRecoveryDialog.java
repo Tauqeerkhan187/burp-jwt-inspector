@@ -3,6 +3,7 @@ package com.tk.jwtinspector.ui;
 import burp.api.montoya.MontoyaApi;
 import burp.api.montoya.http.message.requests.HttpRequest;
 import com.tk.jwtinspector.detection.DetectedToken;
+import com.tk.jwtinspector.detection.RequestBudget;
 import com.tk.jwtinspector.detection.TokenStore;
 import com.tk.jwtinspector.detection.analysis.forge.ForgedToken;
 import com.tk.jwtinspector.detection.analysis.forge.TokenForger;
@@ -176,11 +177,24 @@ class KeyRecoveryDialog extends JDialog {
             return;
         }
 
+        // Up to 3 requests per candidate. Asked once for all of them; each candidate takes its
+        // 3 from the budget only when it's tested, so an early ACCEPTED leaves the rest unused.
+        
+        String host = original.httpService().host();
+        RequestBudget budget = store.requestBudget();
+        String what = "Key recovery (" + pems.size() + (pems.size() == 1 ? " candidate" : " candidates")
+                + " \u00d7 3)";
+        if (!RequestGuard.ask(this, budget, host, 3 * pems.size(), what)) {
+            setStatus("Nothing was sent.", BLUE);
+            return;
+        }
+
         ForgeVerifier verifier = new ForgeVerifier(api);
         findButton.setEnabled(false);
 
         new SwingWorker<Integer, String>() {
             private VerificationResult last;   // the last check, used to explain a failure
+            private int stoppedAt = -1;
 
             @Override
             protected Integer doInBackground() {
@@ -190,6 +204,11 @@ class KeyRecoveryDialog extends JDialog {
                     if (!forged.success()) {
                         continue;
                     }
+                    if (!budget.tryTake(host, 3)) {
+                        stoppedAt = i;   // something else used the budget since we asked
+                        return -1;
+                    }
+                    
                     HttpRequest attack = TokenSubstitution.withForgedToken(token, original, forged.forgedToken());
                     last = verifier.verify(original, control, attack);
                     if (last.verdict() == Verdict.ACCEPTED) {
@@ -212,7 +231,11 @@ class KeyRecoveryDialog extends JDialog {
                 findButton.setEnabled(true);
                 try {
                     int found = get();   // get() first: it makes `last` safe to read here
-                    if (found >= 0) {
+                    if (stoppedAt >= 0) {
+                         setStatus("Stopped before candidate " + (stoppedAt + 1) + " of " + pems.size()
+                                + ": the request budget for " + host + " is used up. Clear the token list to reset it.", RED);
+                    }
+                    else if (found >= 0) {
                         onKeyFound.accept(pems.get(found));
                         setStatus("Candidate " + (found + 1) + " of " + pems.size()
                                 + " was ACCEPTED. Its key is now in the alg-confusion tab.", GREEN);

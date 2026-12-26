@@ -342,6 +342,14 @@ public class ForgeDialog extends JDialog {
             List<String> urls = JwksKeys.defaultUrls(service.secure(), service.host(), service.port());
             String kid = JwksKeys.kidOf(token.rawToken());
 
+            // Fetching a public key carries no token, so it isn't asked about, but it counts:
+            // one request per URL it may try.
+            if (!RequestGuard.take(ForgeDialog.this, store.requestBudget(), service.host(),
+                    urls.size(), "Fetching the key")) {
+                setStatus("Nothing was sent.", new Color(0x40, 0x60, 0x80));
+                return;
+            }
+            
             fetchButton.setEnabled(false);
             setStatus("Fetching JWKS from " + service.host() + "...", new Color(0x40, 0x60, 0x80));
 
