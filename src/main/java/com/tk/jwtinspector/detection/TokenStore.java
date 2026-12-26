@@ -52,6 +52,7 @@ public class TokenStore {
     private final Map<String, String> crackedSecrets = new ConcurrentHashMap<>();
     // rawToken -> latest GET the server accepted it on (see BaselinePolicy)
     private final Map<String, HttpRequest> baselines = new ConcurrentHashMap<>();
+    private final RequestBudget requestBudget = new RequestBudget();
 
     private final List<Listener> listeners = new CopyOnWriteArrayList<>();
     private final Queue<Runnable> pendingEvents = new ConcurrentLinkedQueue<>();
@@ -178,7 +179,13 @@ public class TokenStore {
             crackedSecrets.clear();
             baselines.clear();
         }
+        requestBudget.reset();
         fire(Listener::cleared);
+    }
+
+    /** How many requests the extension may still send to each host; Clear resets it. */
+    public RequestBudget requestBudget() {
+        return requestBudget;
     }
 
     /** Both lists combined, one finding per title, most severe first. */

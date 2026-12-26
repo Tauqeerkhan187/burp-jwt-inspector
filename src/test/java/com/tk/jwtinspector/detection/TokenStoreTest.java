@@ -110,4 +110,14 @@ class TokenStoreTest {
         assertEquals(Severity.MEDIUM, findings.get(0).severity());
         assertTrue(store.findingsFor("unknown").isEmpty());
     }
+
+    @Test
+    void clear_resetsTheRequestBudget() {
+        TokenStore store = new TokenStore();
+        store.requestBudget().tryTake("lab.test", 3);
+        store.requestBudget().confirm("lab.test");
+        store.clear();
+        assertEquals(RequestBudget.DEFAULT_LIMIT, store.requestBudget().remaining("lab.test"));
+        assertFalse(store.requestBudget().isConfirmed("lab.test"));
+    }
 }
