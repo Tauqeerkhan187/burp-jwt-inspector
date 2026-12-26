@@ -605,6 +605,12 @@ public class ForgeDialog extends JDialog {
                 return;
             }
 
+            if (!RequestGuard.allow(ForgeDialog.this, store.requestBudget(),
+                        original.httpService().host(), 3, "Verify")) {
+                setStatus("Nothing was sent.", new Color(0x40, 0x60, 0x80));
+                return;
+            }
+
             verifyButton.setEnabled(false);
             setStatus("Sending the real, broken-signature and forged tokens to the server...",
                     new Color(0x40, 0x60, 0x80));
