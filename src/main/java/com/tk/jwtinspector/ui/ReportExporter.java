@@ -18,7 +18,12 @@ import java.awt.Component;
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.PosixFileAttributeView;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -75,13 +80,38 @@ public final class ReportExporter {
 
         String html = HtmlReport.build(entries, includeSecrets.isSelected(), Instant.now());
         try {
-            Files.writeString(file.toPath(), html, StandardCharsets.UTF_8);
+            writeReport(file.toPath(), html);
             JOptionPane.showMessageDialog(parent, "Report saved to " + file.getAbsolutePath(), "Export report", JOptionPane.INFORMATION_MESSAGE);
         }
         catch (IOException | SecurityException e) {
             JOptionPane.showMessageDialog(parent, "Could not save the report: " + e.getMessage(), "Export report", JOptionPane.ERROR_MESSAGE);
         }
 
+    }
+
+    /**
+     * Writes the report so only you can read it (rw------- where the file system supports
+     * it): it holds decoded claims, and with the tick box, live tokens and secrets. It goes
+     * to a temporary file next to the target first, then replaces the target in one step,
+     * so a failed write never leaves half a report behind.
+     */
+    static void writeReport(Path target, String html) throws IOException {
+        Path dir = target.toAbsolutePath().getParent();
+        boolean posix = Files.getFileStore(dir).supportsFileAttributeView(PosixFileAttributeView.class);
+        Path temp = posix
+                ? Files.createTempFile(dir, ".jwt-report-", ".tmp",
+                        PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")))
+                : Files.createTempFile(dir, ".jwt-report-", ".tmp");
+        try {
+            Files.writeString(temp, html, StandardCharsets.UTF_8);
+            try {
+                Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            } catch (AtomicMoveNotSupportedException e) {
+                Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING);
+            }
+        } finally {
+            Files.deleteIfExists(temp);
+        }
     }
 
     /** One entry per token in the store, with its findings and cracked secret. */

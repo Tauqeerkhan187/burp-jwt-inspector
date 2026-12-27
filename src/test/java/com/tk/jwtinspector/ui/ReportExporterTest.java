@@ -57,4 +57,23 @@ class ReportExporterTest {
         assertEquals("report.html", ReportExporter.withHtmlExtension(new File("report")).getName());
         assertEquals("Report.HTML", ReportExporter.withHtmlExtension(new File("Report.HTML")).getName());
     }
+
+    @Test
+    void report_isWrittenForTheOwnerOnly_andReplacedWhole() throws Exception {
+        java.nio.file.Path dir = java.nio.file.Files.createTempDirectory("report-test");
+        java.nio.file.Path target = dir.resolve("report.html");
+        java.nio.file.Files.writeString(target, "old");
+
+        ReportExporter.writeReport(target, "<html>new</html>");
+
+        assertEquals("<html>new</html>", java.nio.file.Files.readString(target));
+        if (java.nio.file.Files.getFileStore(dir).supportsFileAttributeView(
+                java.nio.file.attribute.PosixFileAttributeView.class)) {
+            assertEquals("rw-------", java.nio.file.attribute.PosixFilePermissions.toString(
+                    java.nio.file.Files.getPosixFilePermissions(target)));
+        }
+        try (var left = java.nio.file.Files.list(dir)) {
+            assertEquals(1L, left.count(), "no temporary file is left behind");
+        }
+    }
 }

@@ -65,7 +65,7 @@ class HtmlReportTest {
         assertFalse(html.contains(TOKEN), "full token must not appear");
         assertFalse(html.contains("secret1"), "cracked secret must not appear");
         assertTrue(html.contains("cracked (7 characters, hidden)"));
-        assertTrue(html.contains("https://x.test/cb?token=&lt;token&gt;"));
+        assertTrue(html.contains("https://x.test/cb?token=\u2026"));
         assertTrue(html.contains("{&quot;sub&quot;:&quot;wiener&quot;}"), "claims are still shown decoded");
     }
 
@@ -96,5 +96,26 @@ class HtmlReportTest {
         String html = HtmlReport.build(List.of(), false, NOW);
         assertTrue(html.contains("No tokens with findings."));
         assertTrue(html.contains("Generated 2026-12-17 12:00:00 UTC"));
+    }
+
+    @Test
+    void masked_hidesQueryValues_keepsNames() {
+        // Found in the v1.4.0 review: query strings carry other credentials too.
+        String url = "https://api.example.test/orders?api_key=sk_live_51HxQz8Kq2&session=9f8e7d6c5b4a#top";
+        Finding inUrl = new Finding(Severity.MEDIUM, "Token sent in the URL", "d", "r", url);
+        String html = HtmlReport.build(List.of(entry(TOKEN, url, List.of(inUrl), null)), false, NOW);
+
+        assertFalse(html.contains("sk_live_51HxQz8Kq2"), "API key must not appear");
+        assertFalse(html.contains("9f8e7d6c5b4a"), "session ID must not appear");
+        assertTrue(html.contains("/orders?api_key=\u2026&amp;session=\u2026"));
+        assertTrue(HtmlReport.build(List.of(entry(TOKEN, url, List.of(inUrl), null)), true, NOW)
+                .contains("sk_live_51HxQz8Kq2"), "full reports keep the query");
+    }
+
+    @Test
+    void directionAndControlCharacters_areShownNotApplied() {
+        assertEquals("admin[U+202E]txt.exe", HtmlReport.escape("admin\u202Etxt.exe"));
+        assertEquals("a[U+0000]b[U+2066]c", HtmlReport.escape("a\u0000b\u2066c"));
+        assertEquals("line\nnext\ttab", HtmlReport.escape("line\nnext\ttab"));
     }
 }

@@ -105,7 +105,7 @@ public final class HtmlReport {
 
     private static void appendToken(StringBuilder html, ReportEntry entry, boolean includeSecrets) {
         String raw = entry.rawToken();
-        String url = includeSecrets ? entry.url() : maskIn(entry.url(), raw);
+        String url = includeSecrets ? entry.url() : maskQuery(maskIn(entry.url(), raw));
         String[] parts = raw.split("\\.", -1);
 
         html.append("<section class=\"token\">\n<p class=\"request\">")
@@ -130,6 +130,9 @@ public final class HtmlReport {
                 .append("</strong></p>\n<p>").append(escape(f.description())).append("</p>\n");
             if (f.evidence() != null && !f.evidence().isBlank()) {
                 String evidence = includeSecrets ? f.evidence() : maskIn(f.evidence(), raw);
+                if (!includeSecrets && looksLikeUrl(evidence)) {
+                    evidence = maskQuery(evidence);
+                }
                 html.append("<p class=\"evidence\">Evidence: <code>").append(escape(evidence)).append("</code></p>\n");
             }
             if (f.remediation() != null && !f.remediation().isBlank()) {
@@ -140,7 +143,10 @@ public final class HtmlReport {
         html.append("</section>\n");
     }
 
-    /** Makes text safe to place inside HTML elements and quoted attributes. */
+    /** Makes text safe to place inside HTML elements and quoted attributes. Characters that
+     *  change the reading direction (U+202E and friends) or are invisible controls are shown
+     *  as [U+202E], so a hostile claim can't make the report display something it doesn't say.
+     */
     static String escape(String text) {
         if (text == null) {
             return "";
@@ -154,7 +160,14 @@ public final class HtmlReport {
                 case '>' -> out.append("&gt;");
                 case '"' -> out.append("&quot;");
                 case '\'' -> out.append("&#39;");
-                default -> out.append(c);
+                default -> {
+                    if (isHiddenOrDirectional(c)) {
+                        out.append(String.format("[U+%04X]", (int) c));
+                    }
+                    else {
+                        out.append(c);
+                    }
+                }
             }
         }
         return out.toString();
@@ -166,6 +179,44 @@ public final class HtmlReport {
             return "<hidden>";
         }
         return rawToken.substring(0, 12) + "\u2026" + rawToken.substring(rawToken.length() - 6);
+    }
+
+        private static boolean isHiddenOrDirectional(char c) {
+        return (c < 0x20 && c != '\n' && c != '\t') || c == 0x7F
+                || c == '\u200E' || c == '\u200F'                 // left-to-right / right-to-left marks
+                || (c >= '\u202A' && c <= '\u202E')               // embeddings and overrides
+                || (c >= '\u2066' && c <= '\u2069');              // isolates
+    }
+
+    /**
+     * The URL with every query value replaced by an ellipsis, keeping the parameter names
+     * (/orders?api_key=...&session=...), and without the #fragment. Query strings often carry
+     * other credentials (API keys, session IDs, OAuth codes); a masked report shouldn't show them.
+     */
+    static String maskQuery(String url) {
+        if (url == null) {
+            return null;
+        }
+        int hash = url.indexOf('#');
+        String noFragment = hash >= 0 ? url.substring(0, hash) : url;
+        int q = noFragment.indexOf('?');
+        if (q < 0) {
+            return noFragment;
+        }
+        StringBuilder out = new StringBuilder(noFragment.substring(0, q + 1));
+        String[] params = noFragment.substring(q + 1).split("&", -1);
+        for (int i = 0; i < params.length; i++) {
+            if (i > 0) {
+                out.append('&');
+            }
+            int eq = params[i].indexOf('=');
+            out.append(eq >= 0 ? params[i].substring(0, eq + 1) + "\u2026" : params[i]);
+        }
+        return out.toString();
+    }
+
+    private static boolean looksLikeUrl(String text) {
+        return text.startsWith("http://") || text.startsWith("https://");
     }
 
     private static String maskIn(String text, String rawToken) {
