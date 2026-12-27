@@ -64,4 +64,19 @@ class BaselinePolicyTest {
             assertTrue(BaselinePolicy.isSafeToReplay(path), path);
         }
     }
+
+    @Test
+    void encodedStateChangingPaths_areNeverReplayed() {
+        // Found in the v1.4.0 review: servers decode %64 to d, so this still deletes carlos.
+        for (String path : new String[]{"/admin/%64elete?username=carlos", "/%6Cogout",
+                "/account/de%6Cete", "/admin/%2564elete?username=carlos"}) {
+            assertFalse(BaselinePolicy.isSafeToReplay(path), path);
+        }
+    }
+
+    @Test
+    void ordinaryEncodedPages_canStillBeReplayed() {
+        assertTrue(BaselinePolicy.isSafeToReplay("/search?q=caf%C3%A9&page=2"));
+        assertTrue(BaselinePolicy.isSafeToReplay("/files/100%"));
+    }
 }

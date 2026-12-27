@@ -68,8 +68,16 @@ public final class RequestBudget {
         confirmed.clear();
     }
 
-    // Hostnames are case-insensitive: Example.test and example.test share one budget.
+    // Hostnames are case-insensitive, and a trailing dot names the same host:
+    // Example.test, example.test and example.test. share one budget.
     private static String key(String host) {
-        return host == null ? "" : host.toLowerCase(Locale.ROOT);
+        if (host == null) {
+            return "";
+        }
+        String key = host.toLowerCase(Locale.ROOT);
+        while (key.endsWith(".")) {
+            key = key.substring(0, key.length() - 1);
+        }
+        return key;
     }
 }

@@ -38,6 +38,13 @@ class RequestBudgetTest {
     }
 
     @Test
+    void trailingDot_isTheSameHost() {
+        RequestBudget budget = new RequestBudget(3);
+        assertTrue(budget.tryTake("lab.test.", 3));
+        assertFalse(budget.tryTake("lab.test", 1));
+    }
+
+    @Test
     void confirmations_areRememberedPerHost() {
         RequestBudget budget = new RequestBudget();
         assertFalse(budget.isConfirmed("lab.test"));

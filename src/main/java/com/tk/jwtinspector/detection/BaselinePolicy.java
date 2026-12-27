@@ -33,7 +33,8 @@ final class BaselinePolicy {
 
     static boolean isSafeToReplay(String path) {
         if (path == null) return false;
-        String lower = path.toLowerCase(Locale.ROOT);
+        // Servers decode %XX before routing, so /admin/%64elete is /admin/delete to them.
+        String lower = percentDecoded(path).toLowerCase(Locale.ROOT);
         for (String word : STATE_CHANGING_WORDS) {
             if (lower.contains(word)) return false;
         }
@@ -41,6 +42,39 @@ final class BaselinePolicy {
 
     }
 
+    /**
+    * The path with %XX decoded, up to three times, so double encoding (%2564 -> %64 -> d)
+    * can't hide a word either. Bytes become chars one to one: enough to read ASCII words.
+    */
+    static String percentDecoded(String path) {
+        String current = path;
+        for (int round = 0; round < 3; round++) {
+            String next = decodeOnce(current);
+            if (next.equals(current)) {
+                break;
+            }
+            current = next;
+        }
+        return current;
+    }
+
+    private static String decodeOnce(String s) {
+        StringBuilder out = new StringBuilder(s.length());
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c == '%' && i + 2 < s.length()) {
+                int high = Character.digit(s.charAt(i + 1), 16);
+                int low = Character.digit(s.charAt(i + 2), 16);
+                if (high >= 0 && low >= 0) {
+                    out.append((char) (high * 16 + low));
+                    i += 2;
+                    continue;
+                }
+            }
+            out.append(c);
+        }
+        return out.toString();
+    }
 
     static boolean isGoodBaseline(String method, int status, String contentType) {
         if (!"GET".equalsIgnoreCase(method)) return false;

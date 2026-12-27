@@ -1,6 +1,7 @@
 package com.tk.jwtinspector.detection.analysis.verify;
 
 import burp.api.montoya.MontoyaApi;
+import burp.api.montoya.core.ByteArray;
 import burp.api.montoya.http.message.requests.HttpRequest;
 import burp.api.montoya.http.message.responses.HttpResponse;
 import com.tk.jwtinspector.detection.analysis.verify.VerdictClassifier.Observed;
@@ -67,9 +68,13 @@ public class ForgeVerifier {
         return api.http().sendRequest(request).response();
     }
 
-        private static Observed observe(HttpResponse response) {
-        return new Observed(response.statusCode(), response.body().length(),
-                PageWords.of(response.body().getBytes()));
+    private static Observed observe(HttpResponse response) {
+        // Copy only what PageWords reads: a 50 MB page shouldn't be copied whole, four times per check.
+        ByteArray body = response.body();
+        byte[] start = body.length() > PageWords.MAX_BYTES
+                ? body.subArray(0, PageWords.MAX_BYTES).getBytes()
+                : body.getBytes();
+        return new Observed(response.statusCode(), body.length(), PageWords.of(start));
     }
 
     private static String describe(Verdict v, String target, Observed b, Observed b2, Observed c, Observed f) {
