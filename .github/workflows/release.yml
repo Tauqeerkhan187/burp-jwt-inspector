@@ -7,19 +7,23 @@ on:
   push:
     tags: [ 'v*' ]
 
-# Only what this job needs, and nothing more: create the release, and sign the
-# build attestation with a short-lived token GitHub issues for this run.
-permissions:
-  contents: write
-  id-token: write
-  attestations: write
+# Nothing by default; each job asks for what it needs.
+permissions: {}
 
 jobs:
-  release:
+  # Runs the build, which means third-party code (Gradle plugins, dependencies,
+  # tests). So it gets read access only, no cache, and no credentials left behind.
+  build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       # Pinned to exact commits, like the CI workflow.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up JDK 21
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
@@ -27,44 +31,44 @@ jobs:
           distribution: temurin
           java-version: '21'
 
+      # No cache: a release is built from scratch, so nothing an earlier run left
+      # behind can end up in it.
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-disabled: true
 
-      # A tag that doesn't match the version in build.gradle.kts would publish a
-      # jar under the wrong name, so stop before building.
+      # The version must look like 1.4.0 and match the tag (v1.4.0 or v1.4.0-rc1),
+      # or the jar would be published under the wrong name.
       - name: Check the tag matches the version
+        id: version
         run: |
-          tag="${GITHUB_REF_NAME#v}"
           version="$(sed -n 's/^version = "\(.*\)"$/\1/p' build.gradle.kts)"
+          if ! printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::Version in build.gradle.kts isn't of the form 1.2.3"
+            exit 1
+          fi
+          tag="${GITHUB_REF_NAME#v}"
           if [ "${tag%%-*}" != "$version" ]; then
             echo "::error::Tag $GITHUB_REF_NAME doesn't match version $version in build.gradle.kts"
             exit 1
           fi
-          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - name: Build and run tests
         run: ./gradlew clean build
 
-      - name: Checksum
+      - name: Checksum and release notes
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
-          cd build/libs
+          mkdir dist
+          cp "build/libs/jwt-inspector-$VERSION.jar" dist/
+          cd dist
           sha256sum "jwt-inspector-$VERSION.jar" | tee "jwt-inspector-$VERSION.jar.sha256"
 
-      # Signed statement, stored by GitHub, that this jar was built by this workflow
-      # from this commit. Anyone can check it with: gh attestation verify <jar> -R <repo>
-      - name: Attest build provenance
-        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
-        with:
-          subject-path: build/libs/jwt-inspector-${{ env.VERSION }}.jar
-
-      - name: Publish the release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          jar="build/libs/jwt-inspector-$VERSION.jar"
-
           # This version's section of the CHANGELOG, without its heading.
-          awk -v v="## $VERSION" '$0 == v {found=1; next} found && /^## / {exit} found' CHANGELOG.md > notes.md
+          awk -v v="## $VERSION" '$0 == v {found=1; next} found && /^## / {exit} found' ../CHANGELOG.md > notes.md
           if [ ! -s notes.md ]; then
             echo "See [CHANGELOG.md](CHANGELOG.md)." > notes.md
           fi
@@ -75,7 +79,7 @@ jobs:
             echo "Built by GitHub Actions from commit \`$GITHUB_SHA\`."
             echo
             echo '```'
-            sed 's#build/libs/##' "$jar.sha256"
+            cat "jwt-inspector-$VERSION.jar.sha256"
             echo '```'
             echo
             echo "Check the checksum with \`sha256sum jwt-inspector-$VERSION.jar\`, and that GitHub built it from this repository with:"
@@ -85,8 +89,50 @@ jobs:
             echo '```'
           } >> notes.md
 
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: dist/
+          if-no-files-found: error
+          retention-days: 1
+
+  # Signs and publishes what the build job made. Runs no build code, so its write
+  # access and signing token are never within reach of a dependency.
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: dist
+
+      # The jar must still be the one the build job checksummed.
+      - name: Check the checksum
+        working-directory: dist
+        run: sha256sum -c "jwt-inspector-$VERSION.jar.sha256"
+
+      # Signed statement, stored by GitHub, that this jar was built by this workflow
+      # from this commit. Anyone can check it with: gh attestation verify <jar> -R <repo>
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist/jwt-inspector-${{ env.VERSION }}.jar
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
           prerelease=""
           case "$GITHUB_REF_NAME" in *-*) prerelease="--prerelease" ;; esac
 
-          gh release create "$GITHUB_REF_NAME" "$jar" "$jar.sha256" \
-            --verify-tag --title "$GITHUB_REF_NAME" --notes-file notes.md $prerelease
+          gh release create "$GITHUB_REF_NAME" \
+            "dist/jwt-inspector-$VERSION.jar" "dist/jwt-inspector-$VERSION.jar.sha256" \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --title "$GITHUB_REF_NAME" \
+            --notes-file dist/notes.md $prerelease
