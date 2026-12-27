@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.4.0
+
+Judges pages by what they say, asks before it sends, and is built and signed by GitHub.
+
+### New
+- **Content-based verdict.** When the broken signature gets a normal page (the logged-out version), Verify compares words: what only the real token's page shows (the username, "Log out") must be on the forged page. Pages that differ by a few bytes now get a clear ACCEPTED or REJECTED, naming the words that decided. Numbers and random values (CSRF tokens, IDs) are ignored; at most 512 KB and 5000 words per page.
+- **Confirmation and request budget.** Before the first requests to a host, a dialog names the host and shows the budget; at most 60 requests per host until Clear. Covers Verify, key recovery (asked once, counted per candidate) and the JWKS fetch.
+- **Releases built and signed by GitHub.** Pushing a tag builds the jar on GitHub Actions from that commit, with a `.sha256` file and a build provenance attestation: `gh attestation verify jwt-inspector-1.4.0.jar -R Tauqeerkhan187/burp-jwt-inspector`.
+
+### Fixed
+- INCONCLUSIVE explanations were swapped: a refused broken signature was described as "an error rather than a refusal".
+- Forging a token identical to the real one (same claims, real key) is now explained instead of refused as "real token would still be sent".
+
 ## 1.3.0
 
 Checks how tokens travel, exports an HTML report, and lets Verify test a token forged for another user.

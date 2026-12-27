@@ -18,8 +18,8 @@ reproduction. You'll get a reply within a week.
 
 | Version | Supported |
 |---|---|
-| 1.3.x | ✅ |
-| 1.2.x | ❌ Update to 1.3 |
+| 1.4.x | ✅ |
+| 1.2.x – 1.3.x | ❌ Update to 1.4 |
 | < 1.2 | ❌ Contains the issues listed under "Independent reviews" |
 
 ## Threat model
@@ -43,6 +43,12 @@ reproduction. You'll get a reply within a week.
 - The proxy handler never sends requests.
 
 **Active requests (only on a user action: Verify, key recovery, JWKS fetch)**
+- Before the first requests to a host, a dialog names the host and says they carry
+  the real token; "Don't ask again" lasts until the token list is cleared. The JWKS
+  fetch carries no token and isn't asked about.
+- Each host gets at most 60 requests from the extension until Clear, counted for
+  Verify, key recovery and the JWKS fetch alike, so a mistyped target or a stuck
+  loop can't flood a site.
 - Only GET requests that returned a 2xx HTML or JSON page with the real token are
   replayed. Never POST/PUT/DELETE, never the login or logout that issued a token,
   and never paths that suggest a state change (logout, delete, reset, revoke,
@@ -61,6 +67,9 @@ reproduction. You'll get a reply within a week.
   give INCONCLUSIVE, never ACCEPTED. On a page the real token is refused, the
   forged token counts as ACCEPTED only if it gets in while the broken signature is
   refused too.
+- When the broken signature gets a normal page, the pages are also compared by their
+  words (bounded: 512 KB and 5000 words per page). REJECTED then requires the forged
+  page to be the logged-out one; anything in between is INCONCLUSIVE.
 - Verification refuses to run if the replayed request doesn't carry the real
   token, or if the real token would still be sent alongside the forged one.
 - `jku` and `x5u` headers are reported, never fetched. JWKS is only fetched from
@@ -83,7 +92,11 @@ reproduction. You'll get a reply within a week.
 - GitHub Actions pinned to commit SHAs; the workflow token is read-only.
 - Dependabot updates actions and dependencies weekly; updates are merged only
   after CI passes. `main` is protected against deletion and force pushes.
-- Each release lists the jar's SHA-256 so downloads can be verified.
+- Releases are built by GitHub Actions from the tagged commit, after all tests pass,
+  never on a developer's machine. Each has a `.sha256` file and a signed build
+  provenance attestation; check a download with
+  `gh attestation verify jwt-inspector-1.4.0.jar -R Tauqeerkhan187/burp-jwt-inspector`.
+  Only the release workflow can write; CI is read-only.
 
 ## Independent reviews
 
@@ -104,7 +117,7 @@ finding was either fixed or is documented below.
 | Full local wordlist path in logs | Low | Fixed (`1eeda49`) |
 | Gradle 8.10 affected by daemon deserialization advisories; stale wrapper jar | Low | Fixed: Gradle 9.9.4, checksum pinned (`f2b9fb5`, `ff3ee82`) |
 | Mutable action tags; default workflow permissions | Low | Fixed (`f2b9fb5`) |
-| Release jars without verifiable provenance | Low | Partly: SHA-256 published; CI-built signed releases planned |
+| Release jars without verifiable provenance | Low | Fixed (`5e3ced1`): built and attested by GitHub Actions |
 | Cracked secrets shown unmasked | Low | Accepted: your own tool, on your own screen |
 
 An earlier external review (November 2026) led to the negative control, GET-only
@@ -112,11 +125,10 @@ replay and the substitution checks.
 
 ## Known limitations
 
-- **The verdict is a heuristic.** It compares status codes and response sizes, with
-  a negative control. A server that answers good and bad tokens with pages of the
-  same size can still mislead it; it then says INCONCLUSIVE, but treat ACCEPTED as
-  "very likely" and confirm it in Repeater. Checking the response content (e.g.
-  the username on the page) is planned.
+- **The verdict is a heuristic.** It compares status codes, sizes and, where the
+  broken signature gets a normal page, the words on the pages, with a negative
+  control. Pages it can't tell apart get INCONCLUSIVE, but treat ACCEPTED as "very
+  likely" and confirm it in Repeater.
 - **Replay targets aren't tied to one host.** The same token may be replayed
   against another host that already received it from your browser. This is
   deliberate, because single sign-on uses one token across hosts; the full URL is
@@ -130,4 +142,5 @@ replay and the substitution checks.
 
 Only test systems you're authorised to test. Prefer test accounts: Verify sends
 three requests per click, and key recovery three per candidate key, all carrying
-real credentials.
+real credentials. The extension asks before the first of them and stops at 60 per
+host.
