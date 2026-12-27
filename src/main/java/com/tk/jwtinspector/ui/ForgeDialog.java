@@ -614,7 +614,7 @@ public class ForgeDialog extends JDialog {
             }
 
             if (!RequestGuard.allow(ForgeDialog.this, store.requestBudget(),
-                        original.httpService().host(), 3, "Verify")) {
+                        original.httpService().host(), ForgeVerifier.REQUESTS_PER_CHECK, "Verify")) {
                 setStatus("Nothing was sent.", new Color(0x40, 0x60, 0x80));
                 return;
             }

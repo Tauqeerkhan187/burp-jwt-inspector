@@ -26,6 +26,10 @@ class VerdictClassifierTest {
         return VerdictClassifier.classify(baseline, control, forged);
     }
 
+    private static Verdict classify(Observed baseline, Observed baselineAgain, Observed control, Observed forged) {
+        return VerdictClassifier.classify(baseline, baselineAgain, control, forged);
+    }
+
     @Test
     void forgedLikeReal_onPageThatRefusesBrokenSignature_isAccepted() {
         // The real result from the weak-signing-key lab: byte-identical 200s.
@@ -195,5 +199,36 @@ class VerdictClassifierTest {
     void forgedServerError_isNotJudgedByWords() {
         assertEquals(Verdict.INCONCLUSIVE, classify(page(200, LOGGED_IN), page(200, LOGGED_OUT),
                 page(500, "<p>Internal Server Error</p>")));
+    }
+
+
+    // The real token's page loaded twice: words that differ between the two loads are noise.
+
+    @Test
+    void publicPageWithRotatingContent_isInconclusive() {
+        // Found in the v1.4.0 review: a page that ignores the token, with a tip that rotates.
+        // Without the second load, the oracle took the different tips for logged in vs. out.
+        String page = "<nav>Home Shop</nav><p>Today's tip: %s</p><footer>Contact</footer>";
+        Observed tipA = page(200, String.format(page, "stretch daily"));
+        Observed tipB = page(200, String.format(page, "drink water"));
+        assertEquals(Verdict.INCONCLUSIVE, classify(tipA, tipB, tipB, tipA));
+        assertEquals(Verdict.INCONCLUSIVE, classify(tipA, tipB, tipB, tipB));
+    }
+
+    @Test
+    void noiseIsIgnored_realDifferenceStillDecides() {
+        // Logged in vs. out differ by the username; the "last updated" time changes on every load.
+        String home = "<a href=/my-account%s>My account</a><p>Updated %s ago</p>";
+        Observed in = page(200, String.format(home, "?id=wiener", "two minutes"));
+        Observed inAgain = page(200, String.format(home, "?id=wiener", "three minutes"));
+        Observed out = page(200, String.format(home, "", "four minutes"));
+        assertEquals(Verdict.ACCEPTED, classify(in, inAgain, out, page(200, String.format(home, "?id=wiener", "five minutes"))));
+        assertEquals(Verdict.REJECTED, classify(in, inAgain, out, page(200, String.format(home, "", "two minutes"))));
+    }
+
+    @Test
+    void realTokenGettingTwoDifferentAnswers_isInconclusive() {
+        assertEquals(Verdict.INCONCLUSIVE, classify(page(200, LOGGED_IN), page(302, ""),
+                page(200, LOGGED_OUT), page(200, LOGGED_IN)));
     }
 }

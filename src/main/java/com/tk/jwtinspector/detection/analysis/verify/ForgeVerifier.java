@@ -26,6 +26,9 @@ import static com.tk.jwtinspector.detection.analysis.verify.VerificationResult.V
 
 public class ForgeVerifier {
 
+    /** Requests one verify() sends: real token, broken signature, forged token, real token again. */
+    public static final int REQUESTS_PER_CHECK = 4;
+
     private final MontoyaApi api;
 
     public ForgeVerifier(MontoyaApi api) {
@@ -39,20 +42,22 @@ public class ForgeVerifier {
             HttpResponse baseline = send(baselineRequest);
             HttpResponse control = send(controlRequest);
             HttpResponse forged = send(forgedRequest);
+            HttpResponse baselineAgain = send(baselineRequest);
 
-            if (baseline == null || control == null || forged == null) {
+            if (baseline == null || control == null || forged == null || baselineAgain == null) {
                 return VerificationResult.error("No response received for one of the requests.");
             }
 
             Observed b = observe(baseline);
             Observed c = observe(control);
             Observed f = observe(forged);
-            Verdict verdict = VerdictClassifier.classify(b, c, f);
+            Observed b2 = observe(baselineAgain);
+            Verdict verdict = VerdictClassifier.classify(b, b2, c, f);
 
             return new VerificationResult(verdict,
                     b.status(), c.status(), f.status(),
                     b.length(), c.length(), f.length(),
-                    describe(verdict, target, b, c, f));
+                    describe(verdict, target, b, b2, c, f));
         } catch (Exception e) {
             return VerificationResult.error("Request failed: " + e.getMessage());
         }
@@ -67,15 +72,30 @@ public class ForgeVerifier {
                 PageWords.of(response.body().getBytes()));
     }
 
-    private static String describe(Verdict v, String target, Observed b, Observed c, Observed f) {
+    private static String describe(Verdict v, String target, Observed b, Observed b2, Observed c, Observed f) {
         String nums = String.format(Locale.ROOT,
                 "%s: real token HTTP %d (%d bytes), broken signature HTTP %d (%d bytes), forged HTTP %d (%d bytes)",
                 target, b.status(), b.length(), c.status(), c.length(), f.status(), f.length());
 
+        if (b2.status() != b.status()) {
+            return String.format(Locale.ROOT, "The real token got two different answers (HTTP %d, then HTTP %d), "
+                    + "so the page or the session isn't stable enough to compare. Retry, or pick another page.\n%s",
+                    b.status(), b2.status(), nums);
+        }
+
+        // Compare without the words that changed between the two loads of the real page,
+        // exactly as the classifier did.
+        Set<String> noise = VerdictClassifier.noise(b, b2);
+        Observed bc = VerdictClassifier.withoutNoise(b, noise);
+        Observed cc = VerdictClassifier.withoutNoise(c, noise);
+        Observed fc = VerdictClassifier.withoutNoise(f, noise);
+        String ignored = noise.isEmpty() ? "" : "\nIgnored " + noise.size()
+                + (noise.size() == 1 ? " word" : " words") + " that changed between two loads of the real page.";
+
         return switch (v) {
-            case ACCEPTED -> acceptedReason(b) + contentNote(b, c, f) + "\n" + nums;
-            case REJECTED -> "Server refused the forged token." + contentNote(b, c, f) + "\n" + nums;
-            case INCONCLUSIVE -> inconclusiveReason(b, c, f) + ".\n" + nums;
+            case ACCEPTED -> acceptedReason(bc) + contentNote(bc, cc, fc) + ignored + "\n" + nums;
+            case REJECTED -> "Server refused the forged token." + contentNote(bc, cc, fc) + ignored + "\n" + nums;
+            case INCONCLUSIVE -> inconclusiveReason(bc, cc, fc) + "." + ignored + "\n" + nums;
             case ERROR -> nums;
         };
     }

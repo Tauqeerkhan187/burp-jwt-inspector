@@ -177,14 +177,14 @@ class KeyRecoveryDialog extends JDialog {
             return;
         }
 
-        // Up to 3 requests per candidate. Asked once for all of them; each candidate takes its
-        // 3 from the budget only when it's tested, so an early ACCEPTED leaves the rest unused.
-        
+        // One check (REQUESTS_PER_CHECK requests) per candidate. Asked once for all of them; each
+        // candidate takes its share of the budget only when it's tested, so an early ACCEPTED
+        // leaves the rest unused. 
         String host = original.httpService().host();
         RequestBudget budget = store.requestBudget();
         String what = "Key recovery (" + pems.size() + (pems.size() == 1 ? " candidate" : " candidates")
-                + " \u00d7 3)";
-        if (!RequestGuard.ask(this, budget, host, 3 * pems.size(), what)) {
+                + " \u00d7 " + ForgeVerifier.REQUESTS_PER_CHECK + ")";
+        if (!RequestGuard.ask(this, budget, host, ForgeVerifier.REQUESTS_PER_CHECK * pems.size(), what)) {
             setStatus("Nothing was sent.", BLUE);
             return;
         }
@@ -204,7 +204,7 @@ class KeyRecoveryDialog extends JDialog {
                     if (!forged.success()) {
                         continue;
                     }
-                    if (!budget.tryTake(host, 3)) {
+                    if (!budget.tryTake(host, ForgeVerifier.REQUESTS_PER_CHECK)) {
                         stoppedAt = i;   // something else used the budget since we asked
                         return -1;
                     }

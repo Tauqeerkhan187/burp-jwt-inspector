@@ -38,6 +38,37 @@ final class VerdictClassifier {
 
     private VerdictClassifier() { }
 
+    /**
+     * As classify(baseline, control, forged), with the real token's page loaded twice.
+     * Words that differ between the two loads change on their own (rotating content,
+     * "3 minutes ago"), so they're left out before the pages are compared. A real token
+     * that gets two different answers (200, then 302) makes the page unusable.
+     */
+    static Verdict classify(Observed baseline, Observed baselineAgain, Observed control, Observed forged) {
+        if (baselineAgain.status() != baseline.status()) return Verdict.INCONCLUSIVE;
+        Set<String> noise = noise(baseline, baselineAgain);
+        return classify(withoutNoise(baseline, noise), withoutNoise(control, noise), withoutNoise(forged, noise));
+    }
+
+    /** Words on one of the two loads of the same page but not the other. */
+    static Set<String> noise(Observed load, Observed loadAgain) {
+        if (load.words() == null || loadAgain.words() == null) {
+            return Set.of();
+        }
+        Set<String> noise = onlyIn(load, loadAgain);
+        noise.addAll(onlyIn(loadAgain, load));
+        return noise;
+    }
+
+    static Observed withoutNoise(Observed page, Set<String> noise) {
+        if (page.words() == null || noise.isEmpty()) {
+            return page;
+        }
+        Set<String> words = new HashSet<>(page.words());
+        words.removeAll(noise);
+        return new Observed(page.status(), page.length(), words);
+    }
+
     static Verdict classify(Observed baseline, Observed control, Observed forged) {
         
         // 1. The real token must get a normal page here, or this request can't tell anything.

@@ -49,4 +49,12 @@ class PageWordsTest {
         System.arraycopy(tail, 0, big, big.length - tail.length, tail.length);
         assertFalse(PageWords.of(big).contains("lateword"), "words past MAX_BYTES are not read");
     }
+
+    @Test
+    void hexIds_areLeftOut_wordsWithDigitsKept() {
+        // Request IDs and UUID pieces differ in every response, even between the broken-signature
+        // and forged pages, where loading the real page twice can't see them.
+        Set<String> words = PageWords.of("req a3f9c2e1 trace eb72d12a-baa9-4f5a-872f html5 md5 b2b carlos99");
+        assertEquals(Set.of("req", "trace", "html5", "md5", "b2b", "carlos99"), words);
+    }
 }

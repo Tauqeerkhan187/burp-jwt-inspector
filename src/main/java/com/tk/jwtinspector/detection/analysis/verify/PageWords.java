@@ -26,6 +26,9 @@ final class PageWords {
     // Letters and digits mixed, this long or longer: a token, ID or hash, not a word. 
     static final int RANDOM_VALUE_LENGTH = 12;
 
+    //Hex with a digit, this long or longer: a request ID or a piece of a UUID(a3f9c2e1, 4f5a).
+    static final int HEX_VALUE_LENGTH = 4;
+
     private PageWords() {  }
 
 
@@ -57,16 +60,22 @@ final class PageWords {
         }
         boolean hasLetter = false;
         boolean hasDigit = false;
+        boolean allHex = true;
         for (int i = 0; i < candidate.length(); i++) {
             char c = candidate.charAt(i);
             hasLetter |= Character.isLetter(c);
             hasDigit |= Character.isDigit(c);
+            allHex &= Character.digit(c, 16) >= 0;
+
         }
         if (!hasLetter) {
             return;             // Numbers, timestamps, counters.
         }
         if (hasDigit && candidate.length() >= RANDOM_VALUE_LENGTH) {
             return;             // CSRF tokens, session IDs, and hashes.
+        }
+        if (hasDigit && allHex && candidate.length() >= HEX_VALUE_LENGTH) {
+            return;            // Request IDs, UUID pieces.
         }
         words.add(candidate.toLowerCase(Locale.ROOT));
     }
