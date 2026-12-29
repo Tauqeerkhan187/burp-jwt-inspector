@@ -120,6 +120,20 @@ class TokenForgerTest {
     }
 
     @Test
+    void kidInjection_emptySecret_signsLikeAnEmptyKey() throws Exception {
+        // Regression: Java refuses an empty HMAC key, so this used to fail with "Empty key".
+        // HMAC pads short keys with zeros, so 64 zero bytes is the same key as an empty one.
+        ForgedToken f = forger.forgeKidInjection(hs256(SECRET), "../../../dev/null", "");
+
+        assertTrue(f.success(), f.errorMessage());
+        String[] p = f.forgedToken().split("\\.", -1);
+        Mac mac = Mac.getInstance("HmacSHA256");
+        mac.init(new SecretKeySpec(new byte[64], "HmacSHA256"));
+        byte[] expected = mac.doFinal((p[0] + "." + p[1]).getBytes(StandardCharsets.US_ASCII));
+        assertArrayEquals(expected, Base64URL.from(p[2]).decode());
+    }
+
+    @Test
     void claimTamper_validJson_signsWithSecret() throws Exception {
 
         String tampered = "{\"sub\":\"administrator\",\"admin\":true}";

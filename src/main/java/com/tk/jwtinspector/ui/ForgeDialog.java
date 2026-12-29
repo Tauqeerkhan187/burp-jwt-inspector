@@ -192,7 +192,7 @@ public class ForgeDialog extends JDialog {
 
         @Override
         protected void buildInputs(JPanel inputs) {
-            kidField = new JTextField("../../../dev/null", 30);
+            kidField = new JTextField("../../../../../../../dev/null", 30);
             secretField = new JTextField();
 
             inputs.add(new JLabel("Malicious kid value:"), gbc(0, 0, 1));
@@ -204,7 +204,7 @@ public class ForgeDialog extends JDialog {
                     + "Often empty string for /dev/null traversal.");
             inputs.add(secretField, gbc(1, 1, 1));
 
-            inputs.add(hint("Common payloads: ../../../dev/null, x' UNION SELECT 'AAA, $(id), %00"), gbc(0, 2, 2));
+            inputs.add(hint("Common payloads: ../../../../../../../dev/null, x' UNION SELECT 'AAA, $(id), %00"), gbc(0, 2, 2));
         }
 
         @Override

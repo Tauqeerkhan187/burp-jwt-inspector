@@ -305,8 +305,12 @@ public class TokenForger {
     // Helpers
 
     private byte[] hmac(String macAlg, byte[] key, byte[] data) throws Exception {
+        // A kid pointing at /dev/null makes the server's key empty, but Java refuses an
+        // empty HMAC key. HMAC pads short keys with zero bytes (RFC 2104), so one zero
+        // byte gives exactly the same signature as an empty key.
+        byte[] macKey = key.length == 0 ? new byte[] {0} : key;
         javax.crypto.Mac mac = javax.crypto.Mac.getInstance(macAlg);
-        mac.init(new javax.crypto.spec.SecretKeySpec(key, macAlg));
+        mac.init(new javax.crypto.spec.SecretKeySpec(macKey, macAlg));
         return mac.doFinal(data);
     }
 
