@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- **A deliberately vulnerable demo** (`demo/`): a small web shop to try every attack on, run with Docker on `127.0.0.1` only. Two instances have every flaw on, two have every flaw off and must make every attack fail. Standard library only, 24 tests, and CI attacks the running containers on every push.
+
+### Fixed
+Found by testing against the demo:
+- **kid injection with an empty secret works.** Java refuses an empty HMAC key, so the `/dev/null` attack, which needs exactly that, failed with "Empty key". One zero byte gives the same signature (HMAC pads short keys with zeros).
+- **The default kid payload goes deeper:** `../../../../../../../dev/null` reaches `/dev/null` from seven folders down; `../../../dev/null` only worked from three.
+
+### Known issue
+- On a public page whose content rotates from a small set (an ad, a tip of the day), Verify can still say ACCEPTED or REJECTED instead of INCONCLUSIVE: about 1 check in 3 on the demo's `/tips` page. Fix planned for the next release.
+
 ## 1.4.1
 
 Fixes from a security review of 1.4.0, done twice and independently (Claude and ChatGPT). Details in SECURITY.md.

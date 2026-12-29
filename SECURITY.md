@@ -159,9 +159,11 @@ replay and the substitution checks.
 
 - **The verdict is a heuristic.** It compares status codes, sizes and, where the
   broken signature gets a normal page, the words on the pages, with a negative
-  control. Pages it can't tell apart get INCONCLUSIVE. Content that changes only
-  now and then can look the same in both loads of the real page and still mislead
-  it, so treat ACCEPTED as "very likely" and confirm it in Repeater.
+  control. Pages it can't tell apart get INCONCLUSIVE. Content that rotates from
+  a small set (an ad, a tip of the day) can still mislead it, because two loads
+  of the real page don't show all of it: on the demo's `/tips` page about 1
+  check in 3 gets ACCEPTED or REJECTED instead of INCONCLUSIVE (fix planned).
+  Treat ACCEPTED as "very likely" and confirm it in Repeater.
 - **The request budget counts by host name.** An IP address and the hostname that
   points to it get separate budgets: telling them apart would need a DNS lookup.
 - **Replay targets aren't tied to one host.** The same token may be replayed

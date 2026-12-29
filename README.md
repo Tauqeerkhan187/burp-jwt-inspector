@@ -202,9 +202,9 @@ src/main/resources/
 
 ### Testing
 
-125 JUnit tests run on every push via GitHub Actions:
+126 JUnit tests run on every push via GitHub Actions:
 
-- **Forging** (`TokenForgerTest`, 13): known-answer tests for all five attacks, every forged signature checked against the key the server would use, and the broken-signature control token.
+- **Forging** (`TokenForgerTest`, 14): known-answer tests for all five attacks, every forged signature checked against the key the server would use (including the empty key behind a `/dev/null` kid), and the broken-signature control token.
 - **Oracle** (`VerdictClassifierTest`, 25; `PageWordsTest`, 5): accepted, rejected and inconclusive cases, including public pages, same-size responses, a redirect baseline and a server error on the control — the false positives the security reviews found — a forged identity that opens a page the real token is refused, same-size logged-in and logged-out pages told apart by their words, and a public page with rotating content, which the second load keeps from looking token-checked.
 - **Detection** (`JWTDetectorTest`, 10) and **limits** (`ScanLimitsTest`, 3; `TokenStoreTest`, 6): a timing bound on hostile input, the per-text and size limits, store eviction with its secrets and baselines, and transport findings merged without duplicates.
 - **Replay policy** (`BaselinePolicyTest`, 8; `ReplayPathTest`, 5): only 2xx HTML/JSON GETs, never state-changing paths (also percent-encoded), and a typed-in page must stay on the same site with nothing that could break the request line.
@@ -213,7 +213,7 @@ src/main/resources/
 - **Key-source headers** (`KeySourceHeaderCheckTest`, 6) and **cracking** (`SecretCrackerTest`, 3).
 - **Transport checks** (`TransportChecksTest`, 6) and **report** (`HtmlReportTest`, 8; `ReportExporterTest`, 4): cookie flags, tokens never copied into evidence, script and img payloads in `kid`, claims and URLs escaped, tokens, query values and secrets hidden unless asked for, direction-override characters shown, and the file written owner-only.
 
-Run them with `./gradlew test`.
+Run them with `./gradlew test`. The [demo](demo/README.md) has 24 Python tests of its own, and CI also starts it in Docker and attacks it from outside.
 
 ---
 
@@ -248,6 +248,17 @@ Each of these was confirmed by the tool's own oracle, which reported **ACCEPTED*
 - **Algorithm confusion with no exposed key** (the demo at the top). The public key was recovered from two captured tokens with sig2n, the oracle picked the candidate the server accepted, and the re-signed HS256 token was accepted.
 - **Algorithm confusion.** *Fetch key from server* pulled the public key from `/jwks.json`, the token was re-signed as HS256 with that key, and the server accepted it. No manual key handling.
 - **JWK header injection.** The token was signed with a generated key pair, with the public key embedded in the `jwk` header, and the server accepted it.
+
+## Try it locally: the vulnerable demo
+
+[`demo/`](demo/README.md) is a small, deliberately vulnerable web shop to try every attack on, without an account anywhere. It runs as four instances on `127.0.0.1` only: two with every flaw switched on (HS256 and RS256) and two with every flaw off, where each attack must come back **REJECTED**.
+
+```bash
+cd demo
+docker compose up --build -d --wait     # ports 8001-8004
+```
+
+Browse to `http://localhost:8001` through Burp and log in as `wiener / peter`. The [demo README](demo/README.md) lists which attack works where and what Verify should say on each page. CI runs the same attacks against it on every push.
 
 ---
 

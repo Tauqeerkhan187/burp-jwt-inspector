@@ -1,0 +1,36 @@
+# Four instances of the deliberately vulnerable demo, from the same image.
+# Each port is published on 127.0.0.1 only, so nothing outside this machine
+# can reach them.
+#
+#   docker compose up --build -d     start
+#   docker compose down              stop and remove
+name: jwt-demo
+
+x-instance: &instance
+  build: .
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  mem_limit: 128m
+  pids_limit: 64
+
+services:
+  vuln-hs:
+    <<: *instance
+    command: ["--alg", "HS256", "--flaws", "all"]
+    ports: ["127.0.0.1:8001:8000"]
+
+  vuln-rs:
+    <<: *instance
+    command: ["--alg", "RS256", "--flaws", "all"]
+    ports: ["127.0.0.1:8002:8000"]
+
+  secure-hs:
+    <<: *instance
+    command: ["--alg", "HS256", "--flaws", "none"]
+    ports: ["127.0.0.1:8003:8000"]
+
+  secure-rs:
+    <<: *instance
+    command: ["--alg", "RS256", "--flaws", "none"]
+    ports: ["127.0.0.1:8004:8000"]
