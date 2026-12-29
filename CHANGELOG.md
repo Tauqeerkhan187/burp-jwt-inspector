@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.4.1
+
+Fixes from a security review of 1.4.0, done twice and independently (Claude and ChatGPT). Details in SECURITY.md.
+
+### Security
+- **Release builds can't touch the release.** The build (Gradle plugins, dependencies, tests) runs in a read-only job without saved credentials or cache; a separate job with write access and the signing token only checks, attests and publishes the jar.
+- **No false ACCEPTED from rotating content.** Verify loads the real page twice and ignores words that changed between the loads; request IDs and UUID pieces are ignored too. Verify now sends 4 requests.
+- **The deny list reads encoded paths.** `/admin/%64elete` (and double encoding) is refused like `/admin/delete`.
+- **Masked reports hide query values** (`?api_key=…`), and reports are written readable only by you (`rw-------`), via a temporary file.
+- Direction-override and invisible characters in claims are shown as `[U+202E]` in reports.
+
+### Fixed
+- Closing key recovery stops the search.
+- `lab.test.` and `lab.test` share one request budget.
+- Verify no longer copies whole response bodies before reading the first 512 KB.
+
 ## 1.4.0
 
 Judges pages by what they say, asks before it sends, and is built and signed by GitHub.

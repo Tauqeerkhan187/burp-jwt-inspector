@@ -25,13 +25,13 @@ A Burp Suite extension that automates the full JWT attack chain — **detect, an
   - **algorithm confusion** (RS256 → HS256), with the server's public key fetched from its JWKS in one click — or, when it publishes none, **recovered from two captured tokens with sig2n**
   - **JWK header injection**, signing with a generated key pair and embedding its public half in the header
 
-- **Verifies** each forged token against the live server. It sends the real token, the real token with a broken signature, and the forged token, and reports **ACCEPTED** only when the forged token behaves like the real one *and* the server refuses the broken signature. It compares what the pages say, not just their size: where a broken signature gets the logged-out page, the forged page must show what only the real token's page shows, such as the username. A token forged for another user also counts as ACCEPTED when it opens a page the real token is refused, such as `/admin`. Everything else is **REJECTED** or **INCONCLUSIVE** — never "HTTP 200 means success".
+- **Verifies** each forged token against the live server. It sends the real token, the real token with a broken signature, the forged token, and the real token again, and reports **ACCEPTED** only when the forged token behaves like the real one *and* the server refuses the broken signature. It compares what the pages say, not just their size: where a broken signature gets the logged-out page, the forged page must show what only the real token's page shows, such as the username. A token forged for another user also counts as ACCEPTED when it opens a page the real token is refused, such as `/admin`. Everything else is **REJECTED** or **INCONCLUSIVE** — never "HTTP 200 means success".
 
 - **Replays** forged tokens straight into Burp's Repeater with one click, substituting the forged token wherever the request carries the original.
 
-- **Exports an HTML report** of every token with findings, grouped by host and sorted by severity, with decoded claims, evidence and fixes. Tokens are shortened and cracked secrets hidden unless you tick *Include full tokens and secrets*. Every value from the traffic is HTML-escaped and the page's Content-Security-Policy allows no scripts, so a hostile token can't attack whoever opens the report.
+- **Exports an HTML report** of every token with findings, grouped by host and sorted by severity, with decoded claims, evidence and fixes. Tokens are shortened, query values and cracked secrets hidden unless you tick *Include full tokens and secrets*, and the file is readable only by you. Every value from the traffic is HTML-escaped and the page's Content-Security-Policy allows no scripts, so a hostile token can't attack whoever opens the report.
 
-- **Stays safe against hostile targets.** Detection runs in linear time with size and count limits, memory use is bounded, and requests are only replayed when you click, after you confirm the host, at most 60 per host, only as GETs to pages that accepted the token, and never to paths like logout or delete. See [SECURITY.md](SECURITY.md) for the threat model and two independent security reviews.
+- **Stays safe against hostile targets.** Detection runs in linear time with size and count limits, memory use is bounded, and requests are only replayed when you click, after you confirm the host, at most 60 per host, only as GETs to pages that accepted the token, and never to paths like logout or delete, even percent-encoded. See [SECURITY.md](SECURITY.md) for the threat model and the independent security reviews.
 
 ## Why this exists
 
@@ -74,9 +74,9 @@ One-click replay: the forged token is substituted into the request and a named R
 
 ### Run the prebuilt JAR
 
-1. Download `jwt-inspector-1.4.0.jar` from the [Releases](../../releases) page. Releases are built by GitHub Actions from the tagged commit; check the SHA-256 in the release notes (`sha256sum jwt-inspector-1.4.0.jar`) and that GitHub built it from this repository: `gh attestation verify jwt-inspector-1.4.0.jar -R Tauqeerkhan187/burp-jwt-inspector`.
+1. Download `jwt-inspector-1.4.1.jar` from the [Releases](../../releases) page. Releases are built by GitHub Actions from the tagged commit; check the SHA-256 in the release notes (`sha256sum jwt-inspector-1.4.1.jar`) and that GitHub built it from this repository: `gh attestation verify jwt-inspector-1.4.1.jar -R Tauqeerkhan187/burp-jwt-inspector`.
 2. In Burp: *Extensions → Installed → Add → Java →* select the JAR.
-3. Confirm the *Output* tab shows `JWT Inspector 1.4.0 loaded successfully.`, followed by the loaded checks and attacks.
+3. Confirm the *Output* tab shows `JWT Inspector 1.4.1 loaded successfully.`, followed by the loaded checks and attacks.
 4. A new top-level tab `JWT Inspector` appears.
 
 ### Build from source
@@ -85,7 +85,7 @@ One-click replay: the forged token is substituted into the request and a named R
 git clone https://github.com/Tauqeerkhan187/burp-jwt-inspector.git
 cd burp-jwt-inspector
 ./gradlew clean build
-# Output: build/libs/jwt-inspector-1.4.0.jar
+# Output: build/libs/jwt-inspector-1.4.1.jar
 ```
 
 The build uses Gradle Kotlin DSL with the Shadow plugin to produce a self-contained JAR, including Nimbus JOSE+JWT and the bundled wordlist. The Gradle download is pinned by checksum.
@@ -142,7 +142,7 @@ src/main/java/com/tk/jwtinspector/
     └── verify/
         ├── VerdictClassifier.java    Pure decision logic: real vs. broken vs. forged
         ├── PageWords.java            A page's words, without numbers and random values
-        ├── ForgeVerifier.java        Sends the three requests through Burp
+        ├── ForgeVerifier.java        Sends the four requests through Burp
         └── VerificationResult.java   Verdict + status codes + body sizes
 
 src/main/java/com/tk/jwtinspector/report/
@@ -163,7 +163,7 @@ src/main/java/com/tk/jwtinspector/ui/
 ├── StatusArea.java                   Wrapping, selectable status line
 └── WidthTrackingPanel.java           Scrollable panel so tab content never collapses
 
-src/test/java/                         115 JUnit tests (see Testing)
+src/test/java/                         125 JUnit tests (see Testing)
 
 src/main/resources/
 ├── META-INF/services/burp.api.montoya.BurpExtension
@@ -176,9 +176,9 @@ src/main/resources/
 
 - **Built for hostile input.** Everything on the proxy thread is bounded, because the sites being tested control what it parses. The JWT pattern can't start a match inside a longer base64url run, which keeps the scan linear (a crafted 128 KB response used to take 18 s; 1 MB now takes ~40 ms). Bodies over 2 MB and binary types aren't scanned, each header or body yields at most 20 tokens, and the store keeps at most 1000 tokens, evicting the least recently seen together with everything held for it.
 
-- **A differential oracle with a negative control.** A forged token that fails often still gets HTTP 200, with the logged-out version of the page. `ForgeVerifier` sends the real token, the real token with a broken signature, and the forged token. `VerdictClassifier` reports ACCEPTED only if the forged token matches the real one while the broken signature is refused — a 401/403, a redirect, or a different page. If the broken signature gets the same page, the page doesn't check the token; if it gets a 5xx or 429, the server failed rather than refused. Both are INCONCLUSIVE. One more rule covers tokens forged for another user: when the real token and the broken signature are both refused but the forged token gets in (wiener's token on `/admin`, forged with `sub=administrator`), the server accepted the forged identity.
+- **A differential oracle with a negative control.** A forged token that fails often still gets HTTP 200, with the logged-out version of the page. `ForgeVerifier` sends the real token, the real token with a broken signature, the forged token, and the real token again. `VerdictClassifier` reports ACCEPTED only if the forged token matches the real one while the broken signature is refused — a 401/403, a redirect, or a different page. If the broken signature gets the same page, the page doesn't check the token; if it gets a 5xx or 429, the server failed rather than refused. Both are INCONCLUSIVE. One more rule covers tokens forged for another user: when the real token and the broken signature are both refused but the forged token gets in (wiener's token on `/admin`, forged with `sub=administrator`), the server accepted the forged identity.
 
-- **Pages judged by what they say.** Sizes alone mislead: a logged-out page can be within a few bytes of the logged-in one (the lab's home page differs only by `?id=wiener`). When the broken signature gets a normal page, `PageWords` reduces each page to its words, without numbers and random values like CSRF tokens. The words only the real token's page has (the username, "Log out") must be on the forged page, and the logged-out page's own words must not. REJECTED needs the forged page to *be* the logged-out one; a page with new words (another user's, or an error) stays INCONCLUSIVE. Verdicts decided this way name the words that decided them.
+- **Pages judged by what they say.** Sizes alone mislead: a logged-out page can be within a few bytes of the logged-in one (the lab's home page differs only by `?id=wiener`). When the broken signature gets a normal page, `PageWords` reduces each page to its words, without numbers and random values like CSRF tokens and request IDs. Words that differ between the two loads of the real page change on their own (a rotating banner, "3 minutes ago") and are ignored. The words only the real token's page has (the username, "Log out") must be on the forged page, and the logged-out page's own words must not. REJECTED needs the forged page to *be* the logged-out one; a page with new words (another user's, or an error) stays INCONCLUSIVE. Verdicts decided this way name the words that decided them.
 
 - **Never replay something that changes state.** The oracle replays the latest GET that returned a 2xx HTML or JSON page with the real token, recorded as traffic passes through. POST requests, the login or logout that issued a token, and paths containing words like `delete`, `logout`, `reset` or `confirm` are never replayed, and the full target URL is shown before and after every check. A page you type in yourself as the one to replay gets the same deny list, must stay on the same site, and may not contain spaces or control characters, which could otherwise inject headers into the request.
 
@@ -202,16 +202,16 @@ src/main/resources/
 
 ### Testing
 
-115 JUnit tests run on every push via GitHub Actions:
+125 JUnit tests run on every push via GitHub Actions:
 
 - **Forging** (`TokenForgerTest`, 13): known-answer tests for all five attacks, every forged signature checked against the key the server would use, and the broken-signature control token.
-- **Oracle** (`VerdictClassifierTest`, 22; `PageWordsTest`, 4): accepted, rejected and inconclusive cases, including public pages, same-size responses, a redirect baseline and a server error on the control — the false positives the security reviews found — a forged identity that opens a page the real token is refused, and same-size logged-in and logged-out pages told apart by their words.
+- **Oracle** (`VerdictClassifierTest`, 25; `PageWordsTest`, 5): accepted, rejected and inconclusive cases, including public pages, same-size responses, a redirect baseline and a server error on the control — the false positives the security reviews found — a forged identity that opens a page the real token is refused, same-size logged-in and logged-out pages told apart by their words, and a public page with rotating content, which the second load keeps from looking token-checked.
 - **Detection** (`JWTDetectorTest`, 10) and **limits** (`ScanLimitsTest`, 3; `TokenStoreTest`, 6): a timing bound on hostile input, the per-text and size limits, store eviction with its secrets and baselines, and transport findings merged without duplicates.
-- **Replay policy** (`BaselinePolicyTest`, 6; `ReplayPathTest`, 5): only 2xx HTML/JSON GETs, never state-changing paths, and a typed-in page must stay on the same site with nothing that could break the request line.
-- **Request budget** (`RequestBudgetTest`, 5; `RequestGuardTest`, 3): all-or-nothing takes, separate hosts, no overspending under concurrent use, asking the first time.
+- **Replay policy** (`BaselinePolicyTest`, 8; `ReplayPathTest`, 5): only 2xx HTML/JSON GETs, never state-changing paths (also percent-encoded), and a typed-in page must stay on the same site with nothing that could break the request line.
+- **Request budget** (`RequestBudgetTest`, 6; `RequestGuardTest`, 3): all-or-nothing takes, separate hosts, no overspending under concurrent use, asking the first time.
 - **JWKS** (`JwksKeysTest`, 7) and **sig2n** (`Sig2nSupportTest`, 7): kid matching, JWK → PEM round trips, partner-token choice and parsing real sig2n output.
 - **Key-source headers** (`KeySourceHeaderCheckTest`, 6) and **cracking** (`SecretCrackerTest`, 3).
-- **Transport checks** (`TransportChecksTest`, 6) and **report** (`HtmlReportTest`, 6; `ReportExporterTest`, 3): cookie flags, tokens never copied into evidence, script and img payloads in `kid`, claims and URLs escaped, tokens and secrets hidden unless asked for.
+- **Transport checks** (`TransportChecksTest`, 6) and **report** (`HtmlReportTest`, 8; `ReportExporterTest`, 4): cookie flags, tokens never copied into evidence, script and img payloads in `kid`, claims and URLs escaped, tokens, query values and secrets hidden unless asked for, direction-override characters shown, and the file written owner-only.
 
 Run them with `./gradlew test`.
 
@@ -253,13 +253,13 @@ Each of these was confirmed by the tool's own oracle, which reported **ACCEPTED*
 
 ## Security
 
-The extension parses traffic from sites that may be hostile and can send requests to them, so it was reviewed twice, independently, against that threat model. Both reviews and every finding — what was fixed, in which commit, and what is deliberately out of scope — are in [SECURITY.md](SECURITY.md), together with how to report a vulnerability.
+The extension parses traffic from sites that may be hostile and can send requests to them, so it has been reviewed in two rounds (v1.1 and v1.4.0), each time twice and independently, against that threat model. The reviews and every finding — what was fixed, in which commit, and what is deliberately out of scope — are in [SECURITY.md](SECURITY.md), together with how to report a vulnerability.
 
 ## Limitations and future work
 
 This is a deliberately bounded portfolio project. Known limits and roadmap items:
 
-- **The verdict is a heuristic.** It compares status codes, sizes and, where the broken signature gets a normal page, the words on the pages, always with a negative control. Pages it can't tell apart get INCONCLUSIVE rather than a guess, but treat ACCEPTED as "very likely" and confirm it in Repeater.
+- **The verdict is a heuristic.** It compares status codes, sizes and, where the broken signature gets a normal page, the words on the pages, always with a negative control. Pages it can't tell apart get INCONCLUSIVE rather than a guess. Content that changes only now and then can look the same in both loads of the real page and still mislead it, so treat ACCEPTED as "very likely" and confirm it in Repeater.
 - **HMAC only for cracking.** RSA and EC keys can't be recovered from a wordlist. RS256 tokens are covered by attacks that don't need the private key instead: algorithm confusion and JWK header injection.
 - **sig2n needs Docker**, and its command contains two real tokens, which end up in your shell history. Use a test account.
 - **No JKU or x5u injection forging.** These point the server at a key hosted somewhere else, so they need a server you control. Tokens that carry `jku`, `x5u`, `jwk` or `x5c` are flagged as findings, but the `jku`/`x5u` attacks aren't built.

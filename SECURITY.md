@@ -60,8 +60,10 @@ reproduction. You'll get a reply within a week.
   list as recorded pages.
 - The target is shown before sending ("Verify will replay GET https://...") and in
   every verdict.
-- Each verification sends three requests: the real token, the real token with a
-  broken signature (negative control), and the forged token. ACCEPTED requires the
+- Each verification sends four requests: the real token, the real token with a
+  broken signature (negative control), the forged token, and the real token again.
+  Words that differ between the two loads of the real page are ignored as noise,
+  and a real token that gets two different answers gives INCONCLUSIVE. ACCEPTED requires the
   forged token to behave like the real one *and* the broken signature to be
   refused (401/403, a redirect or a different page). Errors such as 5xx or 429
   give INCONCLUSIVE, never ACCEPTED. On a page the real token is refused, the
@@ -95,15 +97,45 @@ reproduction. You'll get a reply within a week.
 - Releases are built by GitHub Actions from the tagged commit, after all tests pass,
   never on a developer's machine. Each has a `.sha256` file and a signed build
   provenance attestation; check a download with
-  `gh attestation verify jwt-inspector-1.4.0.jar -R Tauqeerkhan187/burp-jwt-inspector`.
-  Only the release workflow can write; CI is read-only.
+  `gh attestation verify jwt-inspector-1.4.1.jar -R Tauqeerkhan187/burp-jwt-inspector`.
+  The build (third-party code: Gradle plugins, dependencies, tests) runs in a
+  read-only job without saved credentials or cache; a separate job with write
+  access and the signing token only checks, attests and publishes the jar. Release
+  tags (`v*`) can't be moved or deleted. CI is read-only.
 
 ## Independent reviews
 
-In December 2026 the code (commit `f1b89d7`) was reviewed twice, independently
-and blind to each other: once with Claude and once with ChatGPT, against the
-threat model above. Both reviews measured the most serious issue, and every
-finding was either fixed or is documented below.
+The code has been reviewed in two rounds, each time twice, independently and blind
+to each other: once with Claude and once with ChatGPT, against the threat model
+above. Every finding was either fixed or is documented below.
+
+### Round 2: v1.4.0 (December 2026)
+
+Focused on what changed since v1.2.0: the HTML report, the word comparison, transport
+checks, the replay page, the request budget and the release workflow. Findings were
+confirmed with working proofs before being rated; ChatGPT's review, made from a source
+archive without running anything, gave hardening priorities rather than confirmed
+issues, and its concrete points are included below.
+
+| Finding | Severity | Status |
+|---|---|---|
+| The release job ran the build (third-party code) with write access and the signing token | Medium | Fixed (`2a5eb1e`): build and publish in separate jobs. Found by both reviews |
+| Word comparison without a noise filter: a public page with rotating content could give ACCEPTED | Medium | Fixed (`b8378c2`): the real page is loaded twice; request IDs ignored |
+| Deny list bypassed with percent-encoding (`/admin/%64elete`) | Low | Fixed (`c5d2615`) |
+| Masked reports showed query strings (API keys, session IDs) | Low | Fixed (`1e11aa5`) |
+| Reports written world-readable, and not atomically | Low | Fixed (`1e11aa5`): `rw-------`, via a temporary file |
+| Release tags could be moved or deleted | Low | Fixed: tag ruleset `protect-release-tags` |
+| Whole response bodies copied before reading 512 KB | Low | Fixed (`c5d2615`) |
+| Key recovery kept running after its dialog was closed | Low | Fixed (`675ad39`) |
+| Direction-override characters in claims could disguise report text | Info | Fixed (`1e11aa5`) |
+| `lab.test.` and `lab.test` had separate request budgets | Info | Fixed (`c5d2615`) |
+
+ChatGPT also suggested routing every request through one shared gate; that's a
+design change rather than a flaw, and is on the roadmap.
+
+### Round 1: v1.1 (December 2026, commit `f1b89d7`)
+
+Both reviews measured the most serious issue.
 
 | Finding | Severity | Status |
 |---|---|---|
@@ -127,8 +159,11 @@ replay and the substitution checks.
 
 - **The verdict is a heuristic.** It compares status codes, sizes and, where the
   broken signature gets a normal page, the words on the pages, with a negative
-  control. Pages it can't tell apart get INCONCLUSIVE, but treat ACCEPTED as "very
-  likely" and confirm it in Repeater.
+  control. Pages it can't tell apart get INCONCLUSIVE. Content that changes only
+  now and then can look the same in both loads of the real page and still mislead
+  it, so treat ACCEPTED as "very likely" and confirm it in Repeater.
+- **The request budget counts by host name.** An IP address and the hostname that
+  points to it get separate budgets: telling them apart would need a DNS lookup.
 - **Replay targets aren't tied to one host.** The same token may be replayed
   against another host that already received it from your browser. This is
   deliberate, because single sign-on uses one token across hosts; the full URL is
@@ -141,6 +176,6 @@ replay and the substitution checks.
 ## Using it safely
 
 Only test systems you're authorised to test. Prefer test accounts: Verify sends
-three requests per click, and key recovery three per candidate key, all carrying
+four requests per click, and key recovery four per candidate key, all carrying
 real credentials. The extension asks before the first of them and stops at 60 per
 host.
