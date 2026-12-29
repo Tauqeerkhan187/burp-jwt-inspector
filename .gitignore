@@ -17,3 +17,6 @@ Thumbs.db
 *.class
 gradle.properties
 *.zip
+
+# Python
+__pycache__/
