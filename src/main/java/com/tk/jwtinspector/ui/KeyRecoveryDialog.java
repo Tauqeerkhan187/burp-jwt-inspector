@@ -58,6 +58,7 @@ class KeyRecoveryDialog extends JDialog {
     private final JTextArea outputArea = new JTextArea(8, 60);
     private final JButton findButton = new JButton("Find the working key");
     private final StatusArea statusArea = new StatusArea();
+    private SwingWorker<Integer, String> search;    // The running key search, so closing the dialog can stop it.
 
     KeyRecoveryDialog(Window parent, DetectedToken token, TokenStore store,
                       MontoyaApi api, Consumer<String> onKeyFound) {
@@ -67,6 +68,8 @@ class KeyRecoveryDialog extends JDialog {
         this.onKeyFound = onKeyFound;
         this.store = store;
         buildUI(store);
+        // The X disposes the dialog too (a JDialog only hides by default), so it also stops a search.
+        setDefaultCloseOperation(DISPOSE_ON_CLOSE);
         pack();
         setSize(Math.max(760, getWidth()), getHeight());
         setLocationRelativeTo(parent);
@@ -192,13 +195,16 @@ class KeyRecoveryDialog extends JDialog {
         ForgeVerifier verifier = new ForgeVerifier(api);
         findButton.setEnabled(false);
 
-        new SwingWorker<Integer, String>() {
+        search = new SwingWorker<Integer, String>() {
             private VerificationResult last;   // the last check, used to explain a failure
             private int stoppedAt = -1;
 
             @Override
             protected Integer doInBackground() {
                 for (int i = 0; i < pems.size(); i++) {
+                    if (isCancelled()) {
+                        return -1;  // the dialog was closed: send nothing more
+                    }
                     publish("Testing candidate " + (i + 1) + " of " + pems.size() + "...");
                     ForgedToken forged = forger.forgeAlgConfusion(token.rawToken(), pems.get(i), null);
                     if (!forged.success()) {
@@ -228,6 +234,9 @@ class KeyRecoveryDialog extends JDialog {
 
             @Override
             protected void done() {
+                if (isCancelled()) {
+                    return;      // closed: no status, and no key put into the forge dialog
+                }
                 findButton.setEnabled(true);
                 try {
                     int found = get();   // get() first: it makes `last` safe to read here
@@ -251,7 +260,21 @@ class KeyRecoveryDialog extends JDialog {
                     setStatus("Failed: " + ex.getMessage(), RED);
                 }
             }
-        }.execute();
+        };
+        search.execute();
+    }
+
+    /**
+     * Closing the dialog stops a running search before its next candidate. cancel(false)
+     * doesn't interrupt the check already being sent: cutting Burp's request off midway
+     * helps nothing, and it's at most REQUESTS_PER_CHECK more requests, already counted.
+     */
+    @Override
+    public void dispose() {
+        if (search != null) {
+            search.cancel(false);
+        }
+        super.dispose();
     }
 
     private void setStatus(String text, Color color) {
