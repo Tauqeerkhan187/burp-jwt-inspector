@@ -1,6 +1,6 @@
 # Deliberately vulnerable demo for burp-jwt-inspector. See README.md here.
 # Start it with compose.yaml, which publishes the ports on 127.0.0.1 only.
-FROM python:3.13-slim
+FROM python:3.15-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
