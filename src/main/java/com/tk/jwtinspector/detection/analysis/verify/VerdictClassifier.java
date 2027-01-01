@@ -39,15 +39,27 @@ final class VerdictClassifier {
     private VerdictClassifier() { }
 
     /**
-     * As classify(baseline, control, forged), with the real token's page loaded twice.
-     * Words that differ between the two loads change on their own (rotating content,
-     * "3 minutes ago"), so they're left out before the pages are compared. A real token
-     * that gets two different answers (200, then 302) makes the page unusable.
+     * As classify(baseline, control, forged), with the real token's page and the broken
+     * signature's page each loaded twice. A page that answers the same token with two
+     * different statuses (200, then 302) can't be used. A page whose words change by
+     * themselves (a rotating tip or ad, "3 minutes ago") can't be judged by its words: two
+     * loads never show everything that rotates, and a word only one load had passes for
+     * "logged in" or "logged out". Then only status and size decide, and only if the size
+     * holds still too.
      */
-    static Verdict classify(Observed baseline, Observed baselineAgain, Observed control, Observed forged) {
-        if (baselineAgain.status() != baseline.status()) return Verdict.INCONCLUSIVE;
-        Set<String> noise = noise(baseline, baselineAgain);
-        return classify(withoutNoise(baseline, noise), withoutNoise(control, noise), withoutNoise(forged, noise));
+    static Verdict classify(Observed baseline, Observed baselineAgain,
+                            Observed control, Observed controlAgain, Observed forged) {
+        if (baselineAgain.status() != baseline.status() || controlAgain.status() != control.status()) {
+            return Verdict.INCONCLUSIVE;
+        }
+        if (!changesByItself(baseline, baselineAgain) && !changesByItself(control, controlAgain)) {
+            return classify(baseline, control, forged);
+        }
+        if (!similarSize(baseline.length(), baselineAgain.length())
+                || !similarSize(control.length(), controlAgain.length())) {
+            return Verdict.INCONCLUSIVE;
+        }
+        return classify(withoutWords(baseline), withoutWords(control), withoutWords(forged));
     }
 
     /** Words on one of the two loads of the same page but not the other. */
@@ -60,13 +72,14 @@ final class VerdictClassifier {
         return noise;
     }
 
-    static Observed withoutNoise(Observed page, Set<String> noise) {
-        if (page.words() == null || noise.isEmpty()) {
-            return page;
-        }
-        Set<String> words = new HashSet<>(page.words());
-        words.removeAll(noise);
-        return new Observed(page.status(), page.length(), words);
+    /** True if two loads of the same page have different words. */
+    static boolean changesByItself(Observed load, Observed loadAgain) {
+        return !noise(load, loadAgain).isEmpty();
+    }
+
+    /** The same response with its words forgotten, so only status and size are compared. */
+    static Observed withoutWords(Observed page) {
+        return new Observed(page.status(), page.length());
     }
 
     static Verdict classify(Observed baseline, Observed control, Observed forged) {

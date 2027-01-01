@@ -7,6 +7,7 @@ import burp.api.montoya.http.message.responses.HttpResponse;
 import com.tk.jwtinspector.detection.analysis.verify.VerdictClassifier.Observed;
 
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.Locale;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -27,8 +28,10 @@ import static com.tk.jwtinspector.detection.analysis.verify.VerificationResult.V
 
 public class ForgeVerifier {
 
-    /** Requests one verify() sends: real token, broken signature, forged token, real token again. */
-    public static final int REQUESTS_PER_CHECK = 4;
+    /** Requests one verify() sends: real token, broken signature, forged token, then the
+     * the real token and the broken signature again, to see whether the page changes by itself.
+     */
+    public static final int REQUESTS_PER_CHECK = 5;
 
     private final MontoyaApi api;
 
@@ -44,8 +47,9 @@ public class ForgeVerifier {
             HttpResponse control = send(controlRequest);
             HttpResponse forged = send(forgedRequest);
             HttpResponse baselineAgain = send(baselineRequest);
+            HttpResponse controlAgain = send(controlRequest);
 
-            if (baseline == null || control == null || forged == null || baselineAgain == null) {
+            if (baseline == null || control == null || forged == null || baselineAgain == null || controlAgain == null) {
                 return VerificationResult.error("No response received for one of the requests.");
             }
 
@@ -53,12 +57,13 @@ public class ForgeVerifier {
             Observed c = observe(control);
             Observed f = observe(forged);
             Observed b2 = observe(baselineAgain);
-            Verdict verdict = VerdictClassifier.classify(b, b2, c, f);
+            Observed c2 = observe(controlAgain);
+            Verdict verdict = VerdictClassifier.classify(b, b2, c, c2, f);
 
             return new VerificationResult(verdict,
                     b.status(), c.status(), f.status(),
                     b.length(), c.length(), f.length(),
-                    describe(verdict, target, b, b2, c, f));
+                    describe(verdict, target, b, b2, c, c2, f));
         } catch (Exception e) {
             return VerificationResult.error("Request failed: " + e.getMessage());
         }
@@ -69,7 +74,7 @@ public class ForgeVerifier {
     }
 
     private static Observed observe(HttpResponse response) {
-        // Copy only what PageWords reads: a 50 MB page shouldn't be copied whole, four times per check.
+        // Copy only what PageWords reads: a 50 MB page shouldn't be copied whole, five times per check.
         ByteArray body = response.body();
         byte[] start = body.length() > PageWords.MAX_BYTES
                 ? body.subArray(0, PageWords.MAX_BYTES).getBytes()
@@ -77,25 +82,37 @@ public class ForgeVerifier {
         return new Observed(response.statusCode(), body.length(), PageWords.of(start));
     }
 
-    private static String describe(Verdict v, String target, Observed b, Observed b2, Observed c, Observed f) {
+    private static String describe(Verdict v, String target, Observed b, Observed b2,
+                                   Observed c, Observed c2, Observed f) {
         String nums = String.format(Locale.ROOT,
                 "%s: real token HTTP %d (%d bytes), broken signature HTTP %d (%d bytes), forged HTTP %d (%d bytes)",
                 target, b.status(), b.length(), c.status(), c.length(), f.status(), f.length());
 
         if (b2.status() != b.status()) {
-            return String.format(Locale.ROOT, "The real token got two different answers (HTTP %d, then HTTP %d), "
-                    + "so the page or the session isn't stable enough to compare. Retry, or pick another page.\n%s",
-                    b.status(), b2.status(), nums);
+            return twoAnswers("real token", b, b2) + "\n" + nums;
+        }
+        
+        if (c2.status() != c.status()) {
+            return twoAnswers("broken signature", c, c2) + "\n" + nums;
         }
 
-        // Compare without the words that changed between the two loads of the real page,
-        // exactly as the classifier did.
-        Set<String> noise = VerdictClassifier.noise(b, b2);
-        Observed bc = VerdictClassifier.withoutNoise(b, noise);
-        Observed cc = VerdictClassifier.withoutNoise(c, noise);
-        Observed fc = VerdictClassifier.withoutNoise(f, noise);
-        String ignored = noise.isEmpty() ? "" : "\nIgnored " + noise.size()
-                + (noise.size() == 1 ? " word" : " words") + " that changed between two loads of the real page.";
+        // Explain with exactly what the classifier compared: without the words if the page
+        // changes by itself.
+        Set<String> changed = new HashSet<>(VerdictClassifier.noise(b, b2));
+        changed.addAll(VerdictClassifier.noise(c, c2));
+        boolean byWords = changed.isEmpty();
+        if (!byWords && (!VerdictClassifier.similarSize(b.length(), b2.length())
+                || !VerdictClassifier.similarSize(c.length(), c2.length()))) {
+            return "The page changes by itself between loads, in its words and its size, so it "
+                    + "can't tell good tokens from bad. Change the page to replay to one that stays "
+                    + "the same, e.g. the account page.\n" + nums;
+        }
+        Observed bc = byWords ? b : VerdictClassifier.withoutWords(b);
+        Observed cc = byWords ? c : VerdictClassifier.withoutWords(c);
+        Observed fc = byWords ? f : VerdictClassifier.withoutWords(f);
+        String ignored = byWords ? "" : "\nThe page changes by itself between loads ("
+                + changed.size() + (changed.size() == 1 ? " word" : " words")
+                + ", e.g. " + examples(changed) + "), so only status and size were compared.";
 
         return switch (v) {
             case ACCEPTED -> acceptedReason(bc) + contentNote(bc, cc, fc) + ignored + "\n" + nums;
@@ -103,6 +120,12 @@ public class ForgeVerifier {
             case INCONCLUSIVE -> inconclusiveReason(bc, cc, fc) + "." + ignored + "\n" + nums;
             case ERROR -> nums;
         };
+    }
+
+    private static String twoAnswers(String who, Observed first, Observed again) {
+        return String.format(Locale.ROOT, "The %s got two different answers (HTTP %d, then HTTP %d), "
+                + "so the page or the session isn't stable enough to compare. Retry, or pick another page.",
+                who, first.status(), again.status());
     }
 
     private static String acceptedReason(Observed baseline) {

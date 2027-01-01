@@ -26,8 +26,9 @@ class VerdictClassifierTest {
         return VerdictClassifier.classify(baseline, control, forged);
     }
 
-    private static Verdict classify(Observed baseline, Observed baselineAgain, Observed control, Observed forged) {
-        return VerdictClassifier.classify(baseline, baselineAgain, control, forged);
+    private static Verdict classify(Observed baseline, Observed baselineAgain,
+                                    Observed control, Observed controlAgain, Observed forged) {
+        return VerdictClassifier.classify(baseline, baselineAgain, control, controlAgain, forged);
     }
 
     @Test
@@ -201,34 +202,74 @@ class VerdictClassifierTest {
                 page(500, "<p>Internal Server Error</p>")));
     }
 
+        // The real and the broken-signature pages each loaded twice: a page whose words change
+    // by themselves isn't judged by its words.
 
-    // The real token's page loaded twice: words that differ between the two loads are noise.
+    private static final String TIP_PAGE = "<nav>Home Shop</nav><p>Today's tip: %s</p><footer>Contact</footer>";
 
     @Test
     void publicPageWithRotatingContent_isInconclusive() {
-        // Found in the v1.4.0 review: a page that ignores the token, with a tip that rotates.
-        // Without the second load, the oracle took the different tips for logged in vs. out.
-        String page = "<nav>Home Shop</nav><p>Today's tip: %s</p><footer>Contact</footer>";
-        Observed tipA = page(200, String.format(page, "stretch daily"));
-        Observed tipB = page(200, String.format(page, "drink water"));
-        assertEquals(Verdict.INCONCLUSIVE, classify(tipA, tipB, tipB, tipA));
-        assertEquals(Verdict.INCONCLUSIVE, classify(tipA, tipB, tipB, tipB));
+        // Found with the demo's /tips page: a page that ignores the token, with a tip that
+        // rotates. 1.4.1 loaded only the real page twice, and tips that those two loads didn't
+        // show made the broken signature look logged out: about 1 check in 3 was wrong.
+        Observed a = page(200, String.format(TIP_PAGE, "stretch daily"));
+        Observed b = page(200, String.format(TIP_PAGE, "drink water"));
+        Observed c = page(200, String.format(TIP_PAGE, "sleep well"));
+        assertEquals(Verdict.INCONCLUSIVE, classify(a, b, c, c, a)); // 1.4.1: REJECTED
+        assertEquals(Verdict.INCONCLUSIVE, classify(a, a, c, b, a)); // 1.4.1: ACCEPTED
+        assertEquals(Verdict.INCONCLUSIVE, classify(a, b, b, a, b));
     }
 
     @Test
-    void noiseIsIgnored_realDifferenceStillDecides() {
-        // Logged in vs. out differ by the username; the "last updated" time changes on every load.
+    void pageThatChangesByItself_decidedByStatusAndSizeOnly() {
+        // "Updated N minutes ago" changes on every load, so the words can't decide.
         String home = "<a href=/my-account%s>My account</a><p>Updated %s ago</p>";
         Observed in = page(200, String.format(home, "?id=wiener", "two minutes"));
         Observed inAgain = page(200, String.format(home, "?id=wiener", "three minutes"));
         Observed out = page(200, String.format(home, "", "four minutes"));
-        assertEquals(Verdict.ACCEPTED, classify(in, inAgain, out, page(200, String.format(home, "?id=wiener", "five minutes"))));
-        assertEquals(Verdict.REJECTED, classify(in, inAgain, out, page(200, String.format(home, "", "two minutes"))));
+        Observed outAgain = page(200, String.format(home, "", "five minutes"));
+        // Logged in and out are the same size here, so nothing can tell them apart ...
+        assertEquals(Verdict.INCONCLUSIVE,
+                classify(in, inAgain, out, outAgain, page(200, String.format(home, "?id=wiener", "six minutes"))));
+        // ... but a refusal still decides.
+        assertEquals(Verdict.REJECTED, classify(in, inAgain, out, outAgain, new Observed(302, 0)));
     }
 
     @Test
-    void realTokenGettingTwoDifferentAnswers_isInconclusive() {
+    void pageThatChangesByItself_sizesStillDecide() {
+        // Words change on every load, but logged in (3,000 bytes) and out (1,200) are far apart.
+        Observed in = new Observed(200, 3000, PageWords.of("<p>wiener</p><p>tip one</p>"));
+        Observed inAgain = new Observed(200, 3010, PageWords.of("<p>wiener</p><p>tip two</p>"));
+        Observed out = new Observed(200, 1200, PageWords.of("<p>guest</p><p>tip three</p>"));
+        Observed outAgain = new Observed(200, 1195, PageWords.of("<p>guest</p><p>tip four</p>"));
+        assertEquals(Verdict.ACCEPTED, classify(in, inAgain, out, outAgain, new Observed(200, 2990)));
+        assertEquals(Verdict.REJECTED, classify(in, inAgain, out, outAgain, new Observed(200, 1205)));
+    }
+
+    @Test
+    void pageWhoseWordsAndSizeChangeByThemselves_isInconclusive() {
+        // A rotating ad that also changes the size: the real page's own two loads differ by
+        // 20%, so a broken signature of another size proves nothing.
+        Observed in = new Observed(200, 3000, PageWords.of("<p>ad for shoes</p>"));
+        Observed inAgain = new Observed(200, 3600, PageWords.of("<p>ad for holidays</p>"));
+        Observed out = new Observed(200, 3550, PageWords.of("<p>ad for phones</p>"));
+        assertEquals(Verdict.INCONCLUSIVE, classify(in, inAgain, out, out, new Observed(200, 3000)));
+    }
+
+    @Test
+    void stablePages_wordsStillDecide() {
+        // Nothing changes by itself: same result as comparing the three pages once.
+        Observed in = page(200, LOGGED_IN);
+        Observed out = page(200, LOGGED_OUT);
+        assertEquals(Verdict.ACCEPTED, classify(in, in, out, out, page(200, LOGGED_IN)));
+        assertEquals(Verdict.REJECTED, classify(in, in, out, out, page(200, LOGGED_OUT)));
+    }
+
+    @Test
+    void sameTokenGettingTwoDifferentAnswers_isInconclusive() {
         assertEquals(Verdict.INCONCLUSIVE, classify(page(200, LOGGED_IN), page(302, ""),
-                page(200, LOGGED_OUT), page(200, LOGGED_IN)));
+                page(200, LOGGED_OUT), page(200, LOGGED_OUT), page(200, LOGGED_IN)));
+        assertEquals(Verdict.INCONCLUSIVE, classify(page(200, LOGGED_IN), page(200, LOGGED_IN),
+                new Observed(302, 0), new Observed(200, 3000), page(200, LOGGED_IN)));
     }
 }
