@@ -77,8 +77,9 @@ Each page tests one path of the extension's verification oracle.
 | `/tips` | public, random tip | the same | the same | INCONCLUSIVE: the page doesn't check the token |
 
 `/tips` changes on every load and looks the same to everyone. It is the
-regression check for the oracle's noise filter. Version 1.4.1 still gets it
-wrong in about a third of checks; the fix comes in the next version.
+regression check for pages that change by themselves: 1.4.1 got it wrong in
+about a third of checks, 1.5.0 in under 1 in 100 (all five loads can line up by
+chance; no oracle can tell that apart from a real logged-in page).
 
 The admin panel only lists users. No page changes anything, so it is safe for
 the extension to replay any of them.
@@ -90,8 +91,14 @@ cd demo
 python3 -m unittest -v     # every flaw on and off, 24 tests, about 4 seconds
 ```
 
-CI runs these, then builds the image, starts all four instances and runs
-`smoke_test.py` against them.
+CI runs these, then builds the image, starts all four instances, runs
+`smoke_test.py` against them, and then the extension's own end-to-end test
+(`DemoOracleTest`): every attack, forged and judged by the extension's code. To
+run that one locally, with the demo up:
+
+```bash
+JWT_DEMO=1 ./gradlew test --tests '*DemoOracleTest'
+```
 
 ## Safety rails
 

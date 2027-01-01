@@ -1,17 +1,21 @@
 # Changelog
 
-## Unreleased
+## 1.5.0
 
 ### Added
 - **A deliberately vulnerable demo** (`demo/`): a small web shop to try every attack on, run with Docker on `127.0.0.1` only. Two instances have every flaw on, two have every flaw off and must make every attack fail. Standard library only, 24 tests, and CI attacks the running containers on every push.
+- **An end-to-end test of the oracle** (`DemoOracleTest`): every attack, forged by the real forger and judged by the real oracle, against the running demo in CI.
 
 ### Fixed
 Found by testing against the demo:
 - **kid injection with an empty secret works.** Java refuses an empty HMAC key, so the `/dev/null` attack, which needs exactly that, failed with "Empty key". One zero byte gives the same signature (HMAC pads short keys with zeros).
 - **The default kid payload goes deeper:** `../../../../../../../dev/null` reaches `/dev/null` from seven folders down; `../../../dev/null` only worked from three.
 
-### Known issue
-- On a public page whose content rotates from a small set (an ad, a tip of the day), Verify can still say ACCEPTED or REJECTED instead of INCONCLUSIVE: about 1 check in 3 on the demo's `/tips` page. Fix planned for the next release.
+- **Rotating content no longer decides the verdict.** 1.4.1 loaded only the real page twice, and content those two loads didn't show made the broken signature look logged out: on the demo's rotating `/tips` page, 1 check in 3 said ACCEPTED or REJECTED instead of INCONCLUSIVE (the 1.4.1 entry below claimed too much). Verify now loads the broken signature's page twice too, and if either page's words change by themselves it judges by status and size only. Now under 1 in 100.
+- **A page that shows the token no longer confuses the content check.** The token's random pieces counted as words, so a page with the token in a link looked different for every token. JWTs in a page are now skipped.
+
+### Changed
+- **Verify sends 5 requests** instead of 4, so the 60-request budget covers 12 checks per host.
 
 ## 1.4.1
 

@@ -74,9 +74,9 @@ One-click replay: the forged token is substituted into the request and a named R
 
 ### Run the prebuilt JAR
 
-1. Download `jwt-inspector-1.4.1.jar` from the [Releases](../../releases) page. Releases are built by GitHub Actions from the tagged commit; check the SHA-256 in the release notes (`sha256sum jwt-inspector-1.4.1.jar`) and that GitHub built it from this repository: `gh attestation verify jwt-inspector-1.4.1.jar -R Tauqeerkhan187/burp-jwt-inspector`.
+1. Download `jwt-inspector-1.5.0.jar` from the [Releases](../../releases) page. Releases are built by GitHub Actions from the tagged commit; check the SHA-256 in the release notes (`sha256sum jwt-inspector-1.5.0.jar`) and that GitHub built it from this repository: `gh attestation verify jwt-inspector-1.5.0.jar -R Tauqeerkhan187/burp-jwt-inspector`.
 2. In Burp: *Extensions → Installed → Add → Java →* select the JAR.
-3. Confirm the *Output* tab shows `JWT Inspector 1.4.1 loaded successfully.`, followed by the loaded checks and attacks.
+3. Confirm the *Output* tab shows `JWT Inspector 1.5.0 loaded successfully.`, followed by the loaded checks and attacks.
 4. A new top-level tab `JWT Inspector` appears.
 
 ### Build from source
@@ -85,7 +85,7 @@ One-click replay: the forged token is substituted into the request and a named R
 git clone https://github.com/Tauqeerkhan187/burp-jwt-inspector.git
 cd burp-jwt-inspector
 ./gradlew clean build
-# Output: build/libs/jwt-inspector-1.4.1.jar
+# Output: build/libs/jwt-inspector-1.5.0.jar
 ```
 
 The build uses Gradle Kotlin DSL with the Shadow plugin to produce a self-contained JAR, including Nimbus JOSE+JWT and the bundled wordlist. The Gradle download is pinned by checksum.
@@ -141,8 +141,9 @@ src/main/java/com/tk/jwtinspector/
     │   └── Sig2nSupport.java         sig2n command, partner-token choice, output parsing
     └── verify/
         ├── VerdictClassifier.java    Pure decision logic: real vs. broken vs. forged
-        ├── PageWords.java            A page's words, without numbers and random values
-        ├── ForgeVerifier.java        Sends the four requests through Burp
+        ├── PageWords.java            A page's words, without numbers, random values and JWTs
+        ├── Observations.java         The five responses of one check, in the oracle's order
+        ├── ForgeVerifier.java        Sends the five requests through Burp
         └── VerificationResult.java   Verdict + status codes + body sizes
 
 src/main/java/com/tk/jwtinspector/report/
@@ -178,7 +179,7 @@ src/main/resources/
 
 - **A differential oracle with a negative control.** A forged token that fails often still gets HTTP 200, with the logged-out version of the page. `ForgeVerifier` sends the real token, the real token with a broken signature, the forged token, and the real token again. `VerdictClassifier` reports ACCEPTED only if the forged token matches the real one while the broken signature is refused — a 401/403, a redirect, or a different page. If the broken signature gets the same page, the page doesn't check the token; if it gets a 5xx or 429, the server failed rather than refused. Both are INCONCLUSIVE. One more rule covers tokens forged for another user: when the real token and the broken signature are both refused but the forged token gets in (wiener's token on `/admin`, forged with `sub=administrator`), the server accepted the forged identity.
 
-- **Pages judged by what they say.** Sizes alone mislead: a logged-out page can be within a few bytes of the logged-in one (the lab's home page differs only by `?id=wiener`). When the broken signature gets a normal page, `PageWords` reduces each page to its words, without numbers and random values like CSRF tokens and request IDs. Words that differ between the two loads of the real page change on their own (a rotating banner, "3 minutes ago") and are ignored. The words only the real token's page has (the username, "Log out") must be on the forged page, and the logged-out page's own words must not. REJECTED needs the forged page to *be* the logged-out one; a page with new words (another user's, or an error) stays INCONCLUSIVE. Verdicts decided this way name the words that decided them.
+- **Pages judged by what they say.** Sizes alone mislead: a logged-out page can be within a few bytes of the logged-in one (the lab's home page differs only by `?id=wiener`). When the broken signature gets a normal page, `PageWords` reduces each page to its words, without numbers, random values like CSRF tokens and request IDs, and JWTs (a page that shows its own token would otherwise say something new for every token). The real page and the broken signature's page are each loaded twice: if either one's words change by themselves (a rotating banner, "3 minutes ago"), two loads can't show everything that rotates, so the words aren't used and only status and size decide. The words only the real token's page has (the username, "Log out") must be on the forged page, and the logged-out page's own words must not. REJECTED needs the forged page to *be* the logged-out one; a page with new words (another user's, or an error) stays INCONCLUSIVE. Verdicts decided this way name the words that decided them.
 
 - **Never replay something that changes state.** The oracle replays the latest GET that returned a 2xx HTML or JSON page with the real token, recorded as traffic passes through. POST requests, the login or logout that issued a token, and paths containing words like `delete`, `logout`, `reset` or `confirm` are never replayed, and the full target URL is shown before and after every check. A page you type in yourself as the one to replay gets the same deny list, must stay on the same site, and may not contain spaces or control characters, which could otherwise inject headers into the request.
 
@@ -202,10 +203,11 @@ src/main/resources/
 
 ### Testing
 
-126 JUnit tests run on every push via GitHub Actions:
+131 JUnit tests run on every push via GitHub Actions, plus an end-to-end test against the demo:
 
 - **Forging** (`TokenForgerTest`, 14): known-answer tests for all five attacks, every forged signature checked against the key the server would use (including the empty key behind a `/dev/null` kid), and the broken-signature control token.
-- **Oracle** (`VerdictClassifierTest`, 25; `PageWordsTest`, 5): accepted, rejected and inconclusive cases, including public pages, same-size responses, a redirect baseline and a server error on the control — the false positives the security reviews found — a forged identity that opens a page the real token is refused, same-size logged-in and logged-out pages told apart by their words, and a public page with rotating content, which the second load keeps from looking token-checked.
+- **Oracle** (`VerdictClassifierTest`, 28; `PageWordsTest`, 6; `ObservationsTest`, 1): accepted, rejected and inconclusive cases, including public pages, same-size responses, a redirect baseline and a server error on the control — the false positives the security reviews found — a forged identity that opens a page the real token is refused, same-size logged-in and logged-out pages told apart by their words, pages whose words or size change by themselves, tokens shown in the page, and the order the five requests are sent in.
+- **End to end** (`DemoOracleTest`, 6): every attack, forged by the real forger and judged by the real oracle, against the running [demo](demo/README.md): ACCEPTED on the vulnerable instances, never on the secure ones, and INCONCLUSIVE on the rotating public page in at least 47 of 50 checks. CI starts the demo in Docker and runs it on every push; locally it runs with `JWT_DEMO=1` and the demo up.
 - **Detection** (`JWTDetectorTest`, 10) and **limits** (`ScanLimitsTest`, 3; `TokenStoreTest`, 6): a timing bound on hostile input, the per-text and size limits, store eviction with its secrets and baselines, and transport findings merged without duplicates.
 - **Replay policy** (`BaselinePolicyTest`, 8; `ReplayPathTest`, 5): only 2xx HTML/JSON GETs, never state-changing paths (also percent-encoded), and a typed-in page must stay on the same site with nothing that could break the request line.
 - **Request budget** (`RequestBudgetTest`, 6; `RequestGuardTest`, 3): all-or-nothing takes, separate hosts, no overspending under concurrent use, asking the first time.

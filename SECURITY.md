@@ -18,8 +18,8 @@ reproduction. You'll get a reply within a week.
 
 | Version | Supported |
 |---|---|
-| 1.4.x | ✅ |
-| 1.2.x – 1.3.x | ❌ Update to 1.4 |
+| 1.5.x | ✅ |
+| 1.2.x – 1.4.x | ❌ Update to 1.5 |
 | < 1.2 | ❌ Contains the issues listed under "Independent reviews" |
 
 ## Threat model
@@ -60,10 +60,12 @@ reproduction. You'll get a reply within a week.
   list as recorded pages.
 - The target is shown before sending ("Verify will replay GET https://...") and in
   every verdict.
-- Each verification sends four requests: the real token, the real token with a
-  broken signature (negative control), the forged token, and the real token again.
-  Words that differ between the two loads of the real page are ignored as noise,
-  and a real token that gets two different answers gives INCONCLUSIVE. ACCEPTED requires the
+- Each verification sends five requests: the real token, the real token with a
+  broken signature (negative control), the forged token, then the real token and
+  the broken signature again. If either page's words change between its two loads,
+  words aren't compared at all, only status and size (and only if the size holds
+  still); the same token getting two different statuses gives INCONCLUSIVE. JWTs
+  shown in a page are not counted as its words. ACCEPTED requires the
   forged token to behave like the real one *and* the broken signature to be
   refused (401/403, a redirect or a different page). Errors such as 5xx or 429
   give INCONCLUSIVE, never ACCEPTED. On a page the real token is refused, the
@@ -97,7 +99,7 @@ reproduction. You'll get a reply within a week.
 - Releases are built by GitHub Actions from the tagged commit, after all tests pass,
   never on a developer's machine. Each has a `.sha256` file and a signed build
   provenance attestation; check a download with
-  `gh attestation verify jwt-inspector-1.4.1.jar -R Tauqeerkhan187/burp-jwt-inspector`.
+  `gh attestation verify jwt-inspector-1.5.0.jar -R Tauqeerkhan187/burp-jwt-inspector`.
   The build (third-party code: Gradle plugins, dependencies, tests) runs in a
   read-only job without saved credentials or cache; a separate job with write
   access and the signing token only checks, attests and publishes the jar. Release
@@ -159,10 +161,10 @@ replay and the substitution checks.
 
 - **The verdict is a heuristic.** It compares status codes, sizes and, where the
   broken signature gets a normal page, the words on the pages, with a negative
-  control. Pages it can't tell apart get INCONCLUSIVE. Content that rotates from
-  a small set (an ad, a tip of the day) can still mislead it, because two loads
-  of the real page don't show all of it: on the demo's `/tips` page about 1
-  check in 3 gets ACCEPTED or REJECTED instead of INCONCLUSIVE (fix planned).
+  control. Pages it can't tell apart get INCONCLUSIVE. On a page whose content
+  rotates from a small set (an ad, a tip of the day), all five loads can still
+  line up by chance like a stable logged-in page next to a logged-out one: on the
+  demo's `/tips` page that happens in under 1 check in 100 (1.4.1: 1 in 3).
   Treat ACCEPTED as "very likely" and confirm it in Repeater.
 - **The request budget counts by host name.** An IP address and the hostname that
   points to it get separate budgets: telling them apart would need a DNS lookup.
@@ -178,6 +180,6 @@ replay and the substitution checks.
 ## Using it safely
 
 Only test systems you're authorised to test. Prefer test accounts: Verify sends
-four requests per click, and key recovery four per candidate key, all carrying
+five requests per click, and key recovery five per candidate key, all carrying
 real credentials. The extension asks before the first of them and stops at 60 per
 host.
