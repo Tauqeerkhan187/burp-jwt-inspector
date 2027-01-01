@@ -68,6 +68,14 @@ jobs:
           JWT_DEMO: "1"
         run: ./gradlew test --tests '*DemoOracleTest'
 
+      # A skipped test passes silently: make sure all six really ran.
+      - name: Check that the end-to-end test ran
+        working-directory: .
+        run: |
+          suite=$(grep -m1 '<testsuite' build/test-results/test/TEST-com.tk.jwtinspector.detection.analysis.verify.DemoOracleTest.xml)
+          echo "$suite"
+          grep -q 'tests="6"' <<<"$suite" && grep -q 'skipped="0"' <<<"$suite"
+
       - name: Stop
         if: always()
         run: docker compose down
