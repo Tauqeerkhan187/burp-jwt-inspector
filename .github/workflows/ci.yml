@@ -31,7 +31,8 @@ jobs:
       - name: Build and run tests
         run: ./gradlew build
 
-  # The deliberately vulnerable demo: unit tests, then the Docker image from outside.
+  # The deliberately vulnerable demo: unit tests, then the Docker image from outside,
+  # then the extension's end-to-end test against it.
   demo:
     runs-on: ubuntu-latest
     defaults:
@@ -50,6 +51,22 @@ jobs:
 
       - name: Smoke test
         run: python3 smoke_test.py
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+
+      # The extension's own forger and oracle against the running instances.
+      - name: End-to-end test of the oracle
+        working-directory: .
+        env:
+          JWT_DEMO: "1"
+        run: ./gradlew test --tests '*DemoOracleTest'
 
       - name: Stop
         if: always()

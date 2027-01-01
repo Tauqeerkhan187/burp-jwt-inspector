@@ -43,35 +43,34 @@ public class ForgeVerifier {
                                      HttpRequest forgedRequest) {
         try {
             String target = baselineRequest.method() + " " + baselineRequest.url();
-            HttpResponse baseline = send(baselineRequest);
-            HttpResponse control = send(controlRequest);
-            HttpResponse forged = send(forgedRequest);
-            HttpResponse baselineAgain = send(baselineRequest);
-            HttpResponse controlAgain = send(controlRequest);
-
-            if (baseline == null || control == null || forged == null || baselineAgain == null || controlAgain == null) {
-                return VerificationResult.error("No response received for one of the requests.");
-            }
-
-            Observed b = observe(baseline);
-            Observed c = observe(control);
-            Observed f = observe(forged);
-            Observed b2 = observe(baselineAgain);
-            Observed c2 = observe(controlAgain);
-            Verdict verdict = VerdictClassifier.classify(b, b2, c, c2, f);
+            Observations o = Observations.collect(() -> send(baselineRequest),
+                    () -> send(controlRequest), () -> send(forgedRequest));
+            Verdict verdict = o.verdict();
 
             return new VerificationResult(verdict,
-                    b.status(), c.status(), f.status(),
-                    b.length(), c.length(), f.length(),
-                    describe(verdict, target, b, b2, c, c2, f));
-        } catch (Exception e) {
+                    o.baseline().status(), o.control().status(), o.forged().status(),
+                    o.baseline().length(), o.control().length(), o.forged().length(),
+                    describe(verdict, target, o));
+        } 
+        catch (NoResponse e) {
+            return VerificationResult.error("No response received for one of the requests.");
+        } 
+        catch (Exception e) {
             return VerificationResult.error("Request failed: " + e.getMessage());
         }
     }
 
-    private HttpResponse send(HttpRequest request) {
-        return api.http().sendRequest(request).response();
+    /** Sends one request and observes the answer. */
+    private Observed send(HttpRequest request) {
+        HttpResponse response = api.http().sendRequest(request).response();
+        if (response == null) {
+            throw new NoResponse();
+        }
+        return observe(response);
     }
+
+    /** No response came back (a timeout, a refused connection): the check stops there. */
+    private static final class NoResponse extends RuntimeException { }
 
     private static Observed observe(HttpResponse response) {
         // Copy only what PageWords reads: a 50 MB page shouldn't be copied whole, five times per check.
@@ -82,8 +81,11 @@ public class ForgeVerifier {
         return new Observed(response.statusCode(), body.length(), PageWords.of(start));
     }
 
-    private static String describe(Verdict v, String target, Observed b, Observed b2,
-                                   Observed c, Observed c2, Observed f) {
+    private static String describe(Verdict v, String target, Observations o) {
+        Observed b = o.baseline(), b2 = o.baselineAgain();
+        Observed c = o.control(), c2 = o.controlAgain();
+        Observed f = o.forged();
+
         String nums = String.format(Locale.ROOT,
                 "%s: real token HTTP %d (%d bytes), broken signature HTTP %d (%d bytes), forged HTTP %d (%d bytes)",
                 target, b.status(), b.length(), c.status(), c.length(), f.status(), f.length());

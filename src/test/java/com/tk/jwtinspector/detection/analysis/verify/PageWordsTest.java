@@ -57,4 +57,17 @@ class PageWordsTest {
         Set<String> words = PageWords.of("req a3f9c2e1 trace eb72d12a-baa9-4f5a-872f html5 md5 b2b carlos99");
         assertEquals(Set.of("req", "trace", "html5", "md5", "b2b", "carlos99"), words);
     }
+
+    @Test
+    void jwtsInThePage_areNotWords() {
+        // The demo's export link carries the token: its random pieces ("xK", "Qz") aren't words.
+        String token = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ3aWVuZXIifQ.xK-Qz_abcDEFghi";
+        Set<String> words = PageWords.of("<a href=\"/export?token=" + token + "\">Export my data</a>");
+        assertEquals(Set.of("href", "export", "token", "my", "data"), words);
+        // An unsigned token ends with its dot, and one at the end of a sentence has one more.
+        assertTrue(PageWords.looksLikeJwt("eyJhbGciOiJub25lIn0.eyJzdWIiOiJ4In0."));
+        assertTrue(PageWords.looksLikeJwt(token + "."));
+        // Ordinary words with dots and dashes still count.
+        assertEquals(Set.of("wiener", "example", "com", "log", "out"), PageWords.of("wiener@example.com log-out"));
+    }
 }
